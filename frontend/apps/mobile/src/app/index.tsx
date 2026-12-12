@@ -1,31 +1,8 @@
-import { View, ActivityIndicator, StyleSheet } from "react-native";
-import { useAuth } from "@/hooks/useAuth";
-import { LoginPage } from "@/pages/LoginPage";
-import { MobileHomePage } from "../pages/HomePage";
+import { Redirect } from "expo-router";
 
-export default function HomeScreen() {
-  const { useMe } = useAuth();
+import { useSessionStatus } from "../auth/session";
 
-  const { data: user, isLoading } = useMe();
-
-  const isAuthenticated = !!user;
-
-  if (isLoading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#0d9488" />
-      </View>
-    );
-  }
-
-  return isAuthenticated ? <MobileHomePage /> : <LoginPage />;
+export default function Index() {
+  const status = useSessionStatus();
+  return <Redirect href={status === "signedIn" ? "/feed" : "/login"} />;
 }
-
-const styles = StyleSheet.create({
-  center: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#F8FAFC",
-  },
-});

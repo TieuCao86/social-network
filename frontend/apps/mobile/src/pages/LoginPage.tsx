@@ -19,7 +19,7 @@ import { Feather } from "@expo/vector-icons";
 import { loginSchema, type LoginFormData } from "@social/shared";
 import { useAuth } from "../hooks/useAuth";
 
-import { tokenStorage } from "../api/tokenStorage";
+import { session } from "../auth/session";
 
 // Import logo dạng đứng
 import logoImg_D from "../../assets/logo_D.png";
@@ -55,12 +55,12 @@ export function LoginPage() {
     try {
       const result = await login.mutateAsync(data);
 
-      // Mobile nhận JWT từ backend và lưu lại
-      if (result.accessToken) {
-        await tokenStorage.setItem("access_token", result.accessToken);
+      // Mobile nhận JWT từ backend. Lưu token -> session chuyển signedIn
+      // -> layout (auth) tự Redirect sang tab Bảng tin.
+      if (!result.accessToken) {
+        throw new Error("Máy chủ không trả về access token.");
       }
-
-      showToastOrAlert("Đăng nhập thành công", "Chào mừng bạn quay trở lại!");
+      await session.signIn(result.accessToken);
     } catch (err: any) {
       showToastOrAlert(
         "Đăng nhập thất bại",
