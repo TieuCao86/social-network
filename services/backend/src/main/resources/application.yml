@@ -18,7 +18,10 @@ logging:
 # Cấu hình app.jwt
 app:
     jwt:
-        secret: ${JWT_SECRET:${local.jwt.secret:}}
+        secret: ${JWT_SECRET}
         expiration-ms: 86400000
+    cookie:
+        secure: true        # an toàn mặc định (prod); dev/test ghi đè thành false
+        same-site: Lax
     file:
-        storage-dir: uploads
+            storage-dir: uploads

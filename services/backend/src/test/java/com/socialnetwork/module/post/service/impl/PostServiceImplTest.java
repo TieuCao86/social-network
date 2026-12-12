@@ -12,6 +12,7 @@ import com.socialnetwork.module.post.entity.enums.MediaType;
 import com.socialnetwork.module.post.entity.enums.PostStatus;
 import com.socialnetwork.module.post.entity.enums.PostVisibility;
 import com.socialnetwork.module.post.mapper.PostMapper;
+import com.socialnetwork.module.post.policy.PostAccessPolicy;
 import com.socialnetwork.module.post.repository.PostMediaRepository;
 import com.socialnetwork.module.post.repository.PostReactionRepository;
 import com.socialnetwork.module.post.repository.PostRepository;
@@ -61,6 +62,9 @@ class PostServiceImplTest {
 
     @Mock
     private PostMapper postMapper;
+
+    @Mock
+    private PostAccessPolicy postAccessPolicy;
 
     @InjectMocks
     private PostServiceImpl postService;
@@ -306,6 +310,9 @@ class PostServiceImplTest {
             when(postRepository.findById(postId))
                     .thenReturn(Optional.of(mockPost));
 
+            when(postAccessPolicy.canView(authorId, mockPost))
+                    .thenReturn(true);
+
             when(postMediaRepository
                     .findByPostIdOrderBySortOrderAsc(postId))
                     .thenReturn(mediaList);
@@ -410,6 +417,12 @@ class PostServiceImplTest {
             Pageable pageable =
                     PageRequest.of(0, 10);
 
+            Set<PostVisibility> visibleLevels =
+                    EnumSet.allOf(PostVisibility.class);
+
+            when(postAccessPolicy.visibleLevels(authorId, authorId))
+                    .thenReturn(visibleLevels);
+
             Page<Post> postsPage =
                     new PageImpl<>(
                             List.of(mockPost),
@@ -432,9 +445,10 @@ class PostServiceImplTest {
                     );
 
             when(postRepository
-                    .findByAuthorIdAndStatusOrderByCreatedAtDesc(
+                    .findByAuthorIdAndStatusAndVisibilityInOrderByCreatedAtDesc(
                             authorId,
                             PostStatus.ACTIVE,
+                            visibleLevels,
                             pageable
                     ))
                     .thenReturn(postsPage);
@@ -465,9 +479,10 @@ class PostServiceImplTest {
             assertEquals(1, result.getTotalElements());
 
             verify(postRepository)
-                    .findByAuthorIdAndStatusOrderByCreatedAtDesc(
+                    .findByAuthorIdAndStatusAndVisibilityInOrderByCreatedAtDesc(
                             authorId,
                             PostStatus.ACTIVE,
+                            visibleLevels,
                             pageable
                     );
 
@@ -489,10 +504,17 @@ class PostServiceImplTest {
             Pageable pageable =
                     PageRequest.of(0, 10);
 
+            Set<PostVisibility> visibleLevels =
+                    EnumSet.allOf(PostVisibility.class);
+
+            when(postAccessPolicy.visibleLevels(authorId, authorId))
+                    .thenReturn(visibleLevels);
+
             when(postRepository
-                    .findByAuthorIdAndStatusOrderByCreatedAtDesc(
+                    .findByAuthorIdAndStatusAndVisibilityInOrderByCreatedAtDesc(
                             authorId,
                             PostStatus.ACTIVE,
+                            visibleLevels,
                             pageable
                     ))
                     .thenReturn(Page.empty(pageable));
@@ -508,9 +530,10 @@ class PostServiceImplTest {
             assertTrue(result.isEmpty());
 
             verify(postRepository)
-                    .findByAuthorIdAndStatusOrderByCreatedAtDesc(
+                    .findByAuthorIdAndStatusAndVisibilityInOrderByCreatedAtDesc(
                             authorId,
                             PostStatus.ACTIVE,
+                            visibleLevels,
                             pageable
                     );
 
@@ -576,9 +599,11 @@ class PostServiceImplTest {
                     FriendshipStatus.ACCEPTED
             )).thenReturn(List.of(friendId));
 
-            when(postRepository.findByAuthorIdInAndStatusOrderByCreatedAtDesc(
+            when(postRepository.findFeedPosts(
                     anyList(),
+                    eq(authorId),
                     eq(PostStatus.ACTIVE),
+                    eq(PostVisibility.PRIVATE),
                     eq(pageable)
             )).thenReturn(postsPage);
 
@@ -615,9 +640,14 @@ class PostServiceImplTest {
                     FriendshipStatus.ACCEPTED
             );
 
-            verify(postRepository).findByAuthorIdInAndStatusOrderByCreatedAtDesc(
-                    argThat(ids -> ids.contains(authorId) && ids.contains(friendId)),
+            verify(postRepository).findFeedPosts(
+                    argThat(ids ->
+                            ids.contains(authorId)
+                                    && ids.contains(friendId)
+                    ),
+                    eq(authorId),
                     eq(PostStatus.ACTIVE),
+                    eq(PostVisibility.PRIVATE),
                     eq(pageable)
             );
 
@@ -657,13 +687,13 @@ class PostServiceImplTest {
                     .thenReturn(Collections.emptyList());
 
             // 2. Stub post repository
-            when(postRepository
-                    .findByAuthorIdInAndStatusOrderByCreatedAtDesc(
-                            anyList(),
-                            eq(PostStatus.ACTIVE),
-                            eq(pageable)
-                    ))
-                    .thenReturn(postsPage);
+            when(postRepository.findFeedPosts(
+                    anyList(),
+                    eq(authorId),
+                    eq(PostStatus.ACTIVE),
+                    eq(PostVisibility.PRIVATE),
+                    eq(pageable)
+            )).thenReturn(postsPage);
 
             // 3. Stub post media repository
             when(postMediaRepository
@@ -700,15 +730,16 @@ class PostServiceImplTest {
             assertEquals(1, result.getTotalElements());
 
             // Verifications
-            verify(postRepository)
-                    .findByAuthorIdInAndStatusOrderByCreatedAtDesc(
-                            argThat(ids ->
-                                    ids.size() == 1
-                                            && ids.contains(authorId)
-                            ),
-                            eq(PostStatus.ACTIVE),
-                            eq(pageable)
-                    );
+            verify(postRepository).findFeedPosts(
+                    argThat(ids ->
+                            ids.size() == 1
+                                    && ids.contains(authorId)
+                    ),
+                    eq(authorId),
+                    eq(PostStatus.ACTIVE),
+                    eq(PostVisibility.PRIVATE),
+                    eq(pageable)
+            );
 
             verify(postMapper).toResponse(eq(mockPost), anyList());
         }
@@ -727,13 +758,13 @@ class PostServiceImplTest {
                     ))
                     .thenReturn(Collections.emptyList());
 
-            when(postRepository
-                    .findByAuthorIdInAndStatusOrderByCreatedAtDesc(
-                            anyList(),
-                            eq(PostStatus.ACTIVE),
-                            eq(pageable)
-                    ))
-                    .thenReturn(Page.empty(pageable));
+            when(postRepository.findFeedPosts(
+                    anyList(),
+                    eq(authorId),
+                    eq(PostStatus.ACTIVE),
+                    eq(PostVisibility.PRIVATE),
+                    eq(pageable)
+            )).thenReturn(Page.empty(pageable));
 
             Page<PostResponse> result =
                     postService.getFeed(
@@ -857,6 +888,139 @@ class PostServiceImplTest {
             );
 
             verify(postRepository).findById(postId);
+        }
+    }
+
+    // =======================================================
+    // PHÂN QUYỀN XEM BÀI VIẾT (PostAccessPolicy)
+    // =======================================================
+
+    @Nested
+    @DisplayName("Tests phân quyền xem bài viết")
+    class PostAccessTests {
+
+        @Test
+        @DisplayName("getPostById - Không đủ quyền xem -> 404, không lộ nội dung")
+        void getPostById_NotViewable_ThrowsNotFound() {
+
+            UUID strangerId = UUID.randomUUID();
+            mockPost.setVisibility(PostVisibility.FRIENDS);
+
+            when(postRepository.findById(postId))
+                    .thenReturn(Optional.of(mockPost));
+
+            when(postAccessPolicy.canView(strangerId, mockPost))
+                    .thenReturn(false);
+
+            BusinessException exception =
+                    assertThrows(
+                            BusinessException.class,
+                            () -> postService.getPostById(
+                                    postId,
+                                    strangerId
+                            )
+                    );
+
+            assertEquals(
+                    ErrorCode.RESOURCE_NOT_FOUND,
+                    exception.getErrorCode()
+            );
+
+            verify(postAccessPolicy).canView(strangerId, mockPost);
+
+            verifyNoInteractions(
+                    postMediaRepository,
+                    postReactionRepository,
+                    postMapper
+            );
+        }
+
+        @Test
+        @DisplayName("getPostById - Khách chưa đăng nhập được kiểm tra với viewer = null")
+        void getPostById_Anonymous_PassesNullViewerToPolicy() {
+
+            when(postRepository.findById(postId))
+                    .thenReturn(Optional.of(mockPost));
+
+            when(postAccessPolicy.canView(null, mockPost))
+                    .thenReturn(true);
+
+            when(postMapper.toResponse(eq(mockPost), anyList()))
+                    .thenReturn(mockResponse);
+
+            PostResponse result =
+                    postService.getPostById(postId, null);
+
+            assertEquals(postId, result.getPostId());
+
+            verify(postAccessPolicy).canView(null, mockPost);
+            verifyNoInteractions(postReactionRepository);
+        }
+
+        @Test
+        @DisplayName("getUserPosts - Người xem không có mức nào được xem -> empty, không query bài viết")
+        void getUserPosts_NoVisibleLevels_ReturnsEmptyWithoutQuery() {
+
+            UUID blockedViewerId = UUID.randomUUID();
+            Pageable pageable = PageRequest.of(0, 10);
+
+            when(postAccessPolicy.visibleLevels(blockedViewerId, authorId))
+                    .thenReturn(EnumSet.noneOf(PostVisibility.class));
+
+            Page<PostResponse> result =
+                    postService.getUserPosts(
+                            authorId,
+                            blockedViewerId,
+                            pageable
+                    );
+
+            assertTrue(result.isEmpty());
+
+            verifyNoInteractions(
+                    postRepository,
+                    postMediaRepository,
+                    userRepository,
+                    postMapper
+            );
+        }
+
+        @Test
+        @DisplayName("getUserPosts - Người lạ chỉ truy vấn bài PUBLIC")
+        void getUserPosts_Stranger_QueriesOnlyPublicLevel() {
+
+            UUID strangerId = UUID.randomUUID();
+            Pageable pageable = PageRequest.of(0, 10);
+            Set<PostVisibility> publicOnly =
+                    EnumSet.of(PostVisibility.PUBLIC);
+
+            when(postAccessPolicy.visibleLevels(strangerId, authorId))
+                    .thenReturn(publicOnly);
+
+            when(postRepository
+                    .findByAuthorIdAndStatusAndVisibilityInOrderByCreatedAtDesc(
+                            authorId,
+                            PostStatus.ACTIVE,
+                            publicOnly,
+                            pageable
+                    ))
+                    .thenReturn(Page.empty(pageable));
+
+            Page<PostResponse> result =
+                    postService.getUserPosts(
+                            authorId,
+                            strangerId,
+                            pageable
+                    );
+
+            assertTrue(result.isEmpty());
+
+            verify(postRepository)
+                    .findByAuthorIdAndStatusAndVisibilityInOrderByCreatedAtDesc(
+                            authorId,
+                            PostStatus.ACTIVE,
+                            publicOnly,
+                            pageable
+                    );
         }
     }
 }

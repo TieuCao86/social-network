@@ -28,8 +28,12 @@ public class ReactionUserResponse {
     @Schema(description = "Username người dùng", example = "john_doe")
     private String username;
 
-    @Schema(description = "Email người dùng", example = "user@example.com")
-    private String email;
+    @Schema(description = "Họ và tên hiển thị (null nếu chưa cập nhật hồ sơ)", example = "Nguyễn Văn A")
+    private String fullName;
+
+    @Schema(description = "Đường dẫn ảnh đại diện (null nếu chưa có)",
+            example = "/api/files/3fa85f64-5717-4562-b3fc-2c963f66afa6")
+    private String avatarUrl;
 
     @Schema(description = "Loại cảm xúc đã chọn", example = "LIKE")
     private ReactionType reactionType;

@@ -48,7 +48,7 @@ public class PostController {
         }
 
         UUID currentUserId =
-                userDetails.getUser().getId();
+                userDetails.getUserId();
 
         PostResponse response =
                 postService.createPost(
@@ -83,7 +83,7 @@ public class PostController {
         }
 
         UUID currentUserId =
-                userDetails.getUser().getId();
+                userDetails.getUserId();
 
         Page<PostResponse> response =
                 postService.getFeed(
@@ -109,7 +109,7 @@ public class PostController {
     ) {
         UUID currentUserId =
                 userDetails != null
-                        ? userDetails.getUser().getId()
+                        ? userDetails.getUserId()
                         : null;
 
         PostResponse response =
@@ -142,7 +142,7 @@ public class PostController {
     ) {
         UUID currentUserId =
                 userDetails != null
-                        ? userDetails.getUser().getId()
+                        ? userDetails.getUserId()
                         : null;
 
         Page<PostResponse> response =
@@ -170,7 +170,7 @@ public class PostController {
         }
 
         UUID currentUserId =
-                userDetails.getUser().getId();
+                userDetails.getUserId();
 
         postService.deletePost(
                 id,

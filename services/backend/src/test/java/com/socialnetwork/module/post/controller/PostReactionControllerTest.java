@@ -249,6 +249,7 @@ class PostReactionControllerTest {
     // 4. GET REACTION USERS
     // =========================================================
 
+
     @Test
     @DisplayName("GET /api/posts/{id}/reactions - Lấy danh sách reaction")
     void getPostReactions_Return200() throws Exception {
@@ -258,7 +259,6 @@ class PostReactionControllerTest {
                         .reactionId(UUID.randomUUID())
                         .userId(user.getId())
                         .username("test_user")
-                        .email("test@example.com")
                         .reactionType(ReactionType.LIKE)
                         .createdAt(Instant.now())
                         .build();
@@ -272,12 +272,21 @@ class PostReactionControllerTest {
 
         when(postReactionService.getPostReactions(
                 eq(postId),
+                eq(user.getId()),
                 isNull(),
                 any()
         )).thenReturn(page);
 
+        UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(
+                        userDetails,
+                        null,
+                        userDetails.getAuthorities()
+                );
+
         mockMvc.perform(
                         get("/api/posts/{postId}/reactions", postId)
+                                .with(authentication(authentication))
                                 .param("page", "0")
                                 .param("size", "10")
                 )
@@ -291,6 +300,48 @@ class PostReactionControllerTest {
         verify(postReactionService)
                 .getPostReactions(
                         eq(postId),
+                        eq(user.getId()),
+                        isNull(),
+                        any()
+                );
+    }
+
+    @Test
+    @DisplayName("GET /api/posts/{id}/reactions - Người dùng đã đăng nhập được truyền làm viewer")
+    void getPostReactions_Authenticated_PassesViewerId() throws Exception {
+
+        when(postReactionService.getPostReactions(
+                eq(postId),
+                eq(user.getId()),
+                isNull(),
+                any()
+        )).thenReturn(new PageImpl<>(
+                List.of(),
+                PageRequest.of(0, 10),
+                0
+        ));
+
+;
+
+        UsernamePasswordAuthenticationToken authentication =
+                new UsernamePasswordAuthenticationToken(
+                        userDetails,
+                        null,
+                        userDetails.getAuthorities()
+                );
+
+        mockMvc.perform(
+                        get("/api/posts/{postId}/reactions", postId)
+                                .with(authentication(authentication))
+                                .param("page", "0")
+                                .param("size", "10")
+                )
+                .andExpect(status().isOk());
+
+        verify(postReactionService)
+                .getPostReactions(
+                        eq(postId),
+                        eq(user.getId()),
                         isNull(),
                         any()
                 );

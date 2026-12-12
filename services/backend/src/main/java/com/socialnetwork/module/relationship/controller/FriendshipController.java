@@ -36,7 +36,7 @@ public class FriendshipController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         FriendshipResponse data =
                 friendshipService.sendRequest(
@@ -60,7 +60,7 @@ public class FriendshipController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID requesterId
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         FriendshipResponse data =
                 friendshipService.acceptRequest(
@@ -84,7 +84,7 @@ public class FriendshipController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID requesterId
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         friendshipService.rejectRequest(
                 currentUserId,
@@ -106,7 +106,7 @@ public class FriendshipController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         friendshipService.cancelRequest(
                 currentUserId,
@@ -128,7 +128,7 @@ public class FriendshipController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID friendId
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         friendshipService.unfriend(
                 currentUserId,
@@ -150,7 +150,7 @@ public class FriendshipController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Pageable pageable
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         Page<FriendshipResponse> data =
                 friendshipService.getFriends(
@@ -172,7 +172,7 @@ public class FriendshipController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Pageable pageable
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         Page<FriendshipResponse> data =
                 friendshipService.getReceivedRequests(
@@ -193,7 +193,7 @@ public class FriendshipController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Pageable pageable
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         Page<FriendshipResponse> data =
                 friendshipService.getSentRequests(
@@ -213,7 +213,7 @@ public class FriendshipController {
     public ApiResponse<Long> countFriends(
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         long data =
                 friendshipService.countFriends(currentUserId);
@@ -237,7 +237,7 @@ public class FriendshipController {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         Page<BlockedUserResponse> response =
                 friendshipService.getBlockedUsers(

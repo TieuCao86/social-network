@@ -2,16 +2,20 @@ package com.socialnetwork.module.post.service.impl;
 
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
+import com.socialnetwork.common.util.FileUrls;
 import com.socialnetwork.module.post.dto.response.ReactionResponse;
 import com.socialnetwork.module.post.dto.response.ReactionUserResponse;
-import com.socialnetwork.module.post.entity.Post;
 import com.socialnetwork.module.post.entity.PostReaction;
-import com.socialnetwork.module.post.entity.enums.PostStatus;
+import com.socialnetwork.module.post.entity.PostReactionCount;
 import com.socialnetwork.module.post.entity.enums.ReactionType;
+import com.socialnetwork.module.post.policy.PostAccessPolicy;
+import com.socialnetwork.module.post.repository.PostReactionCountRepository;
 import com.socialnetwork.module.post.repository.PostReactionRepository;
 import com.socialnetwork.module.post.repository.PostRepository;
 import com.socialnetwork.module.post.service.PostReactionService;
 import com.socialnetwork.module.user.entity.User;
+import com.socialnetwork.module.user.entity.UserProfile;
+import com.socialnetwork.module.user.repository.UserProfileRepository;
 import com.socialnetwork.module.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -22,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -31,79 +34,96 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PostReactionServiceImpl implements PostReactionService {
 
+    private static final int MAX_ATTEMPTS = 3;
+
     private final PostRepository postRepository;
     private final PostReactionRepository postReactionRepository;
+    private final PostReactionCountRepository postReactionCountRepository;
     private final UserRepository userRepository;
+    private final UserProfileRepository userProfileRepository;
+    private final PostAccessPolicy postAccessPolicy;
 
-    /**
-     * Toggle reaction của user trên Post.
-     *
-     * Logic:
-     * - Chưa có reaction        -> Tạo mới (+1 total)
-     * - Đã có cùng type         -> Xóa (-1 total)
-     * - Đã có khác type         -> Đổi type (total giữ nguyên)
-     */
     @Override
     @Transactional
     public ReactionResponse toggleReaction(UUID postId, UUID currentUserId, ReactionType type) {
-        // 1. Lấy Post và khóa bi quan (Pessimistic Lock)
-        Post post = postRepository.findByIdAndStatusForUpdate(postId, PostStatus.ACTIVE)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+
+        // 1. Bài phải tồn tại, ACTIVE và người dùng được phép xem (nếu không: 404).
+        //    Chỉ đọc, KHÔNG khóa dòng.
+        postAccessPolicy.requireViewablePost(currentUserId, postId);
 
         ReactionType targetType = (type != null) ? type : ReactionType.LIKE;
 
-        // 2. Tìm reaction hiện tại của user
-        Optional<PostReaction> existingOpt = postReactionRepository.findByPostIdAndUserId(postId, currentUserId);
+        // 2. Mỗi lần thử: đọc trạng thái hiện tại rồi chạy MỘT câu lệnh có điều kiện.
+        //    Chỉ khi câu lệnh thật sự đổi dòng (== 1) mới đổi bộ đếm. rows == 0 nghĩa là
+        //    request song song của cùng user vừa đổi trạng thái -> đọc lại và thử tiếp.
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
 
-        boolean reacted;
-        ReactionType currentUserReaction;
+            ReactionType current = postReactionRepository
+                    .findByPostIdAndUserId(postId, currentUserId)
+                    .map(PostReaction::getType)
+                    .orElse(null);
 
-        // 3. Xử lý trạng thái reaction
-        if (existingOpt.isEmpty()) {
-            PostReaction reaction = PostReaction.builder()
-                    .postId(postId)
-                    .userId(currentUserId)
-                    .type(targetType)
-                    .build();
-
-            postReactionRepository.save(reaction);
-            post.setReactionCount(post.getReactionCount() + 1);
-
-            reacted = true;
-            currentUserReaction = targetType;
-        } else {
-            PostReaction existing = existingOpt.get();
-
-            if (existing.getType() == targetType) {
-                // Bấm lại cùng type -> Xóa
-                postReactionRepository.delete(existing);
-                post.setReactionCount(Math.max(0, post.getReactionCount() - 1));
-
-                reacted = false;
-                currentUserReaction = null;
+            if (current == null) {
+                if (postReactionRepository.insertIfAbsent(postId, currentUserId, targetType.name()) == 1) {
+                    addToCounts(postId, targetType);
+                    return buildResponse(postId, true, targetType);
+                }
+            } else if (current == targetType) {
+                if (postReactionRepository.removeReaction(postId, currentUserId, targetType) == 1) {
+                    removeFromCounts(postId, targetType);
+                    return buildResponse(postId, false, null);
+                }
             } else {
-                // Bấm khác type -> Cập nhật type
-                existing.setType(targetType);
-                postReactionRepository.save(existing);
-
-                reacted = true;
-                currentUserReaction = targetType;
+                if (postReactionRepository.changeType(postId, currentUserId, current, targetType) == 1) {
+                    moveCounts(postId, current, targetType);
+                    return buildResponse(postId, true, targetType);
+                }
             }
         }
 
-        // 4. Tổng hợp reaction summary theo type
-        List<PostReactionRepository.ReactionCountProjection> countList =
-                postReactionRepository.countReactionsByPostIdGroupedByType(postId);
+        throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+    }
+
+    private void addToCounts(UUID postId, ReactionType type) {
+        postReactionCountRepository.increment(postId, type.name());
+        postRepository.incrementReactionCount(postId);
+    }
+
+    private void removeFromCounts(UUID postId, ReactionType type) {
+        postReactionCountRepository.decrement(postId, type);
+        postRepository.decrementReactionCount(postId);
+    }
+
+    /**
+     * Đổi loại: tổng không đổi. LUÔN cập nhật theo thứ tự enum cố định để hai request
+     * đổi ngược chiều (LIKE->LOVE và LOVE->LIKE) không khóa chéo nhau (deadlock).
+     */
+    private void moveCounts(UUID postId, ReactionType from, ReactionType to) {
+        if (from.ordinal() < to.ordinal()) {
+            postReactionCountRepository.decrement(postId, from);
+            postReactionCountRepository.increment(postId, to.name());
+        } else {
+            postReactionCountRepository.increment(postId, to.name());
+            postReactionCountRepository.decrement(postId, from);
+        }
+    }
+
+    private ReactionResponse buildResponse(UUID postId, boolean reacted, ReactionType currentUserReaction) {
 
         Map<ReactionType, Long> reactionCounts = new EnumMap<>(ReactionType.class);
-        for (var item : countList) {
-            reactionCounts.put(item.getType(), item.getCount());
+        long total = 0;
+
+        for (PostReactionCount row : postReactionCountRepository.findByPostId(postId)) {
+            if (row.getReactionCount() > 0) {
+                reactionCounts.put(row.getId().getType(), row.getReactionCount());
+                total += row.getReactionCount();
+            }
         }
 
         return ReactionResponse.builder()
                 .reacted(reacted)
                 .currentUserReaction(currentUserReaction)
-                .totalReactions(post.getReactionCount())
+                .totalReactions(total)
                 .reactionCounts(reactionCounts)
                 .build();
     }
@@ -113,11 +133,9 @@ public class PostReactionServiceImpl implements PostReactionService {
      */
     @Override
     @Transactional(readOnly = true)
-    public Page<ReactionUserResponse> getPostReactions(UUID postId, ReactionType type, Pageable pageable) {
-        // 1. Kiểm tra Post tồn tại và ACTIVE
-        if (!postRepository.existsByIdAndStatus(postId, PostStatus.ACTIVE)) {
-            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
-        }
+    public Page<ReactionUserResponse> getPostReactions(UUID postId, UUID viewerId, ReactionType type, Pageable pageable) {
+        // 1. Post phải tồn tại, ACTIVE và người xem được phép xem (nếu không: 404)
+        postAccessPolicy.requireViewablePost(viewerId, postId);
 
         // 2. Query reactions
         Page<PostReaction> reactionsPage = (type == null)
@@ -128,7 +146,7 @@ public class PostReactionServiceImpl implements PostReactionService {
             return Page.empty(pageable);
         }
 
-        // 3. Batch load User để tránh lỗi N+1 query
+        // 3. Batch load User và UserProfile: 2 query cho cả trang, tránh N+1
         List<UUID> userIds = reactionsPage.getContent().stream()
                 .map(PostReaction::getUserId)
                 .distinct()
@@ -137,14 +155,20 @@ public class PostReactionServiceImpl implements PostReactionService {
         Map<UUID, User> userMap = userRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
 
+        Map<UUID, UserProfile> profileMap = userProfileRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(UserProfile::getUserId, Function.identity()));
+
         // 4. Map DTO
         return reactionsPage.map(reaction -> {
             User user = userMap.get(reaction.getUserId());
+            UserProfile profile = profileMap.get(reaction.getUserId());
+
             return ReactionUserResponse.builder()
                     .reactionId(reaction.getId())
                     .userId(reaction.getUserId())
                     .username(user != null ? user.getUsername() : "Unknown")
-                    .email(user != null ? user.getEmail() : null)
+                    .fullName(profile != null ? profile.getFullName() : null)
+                    .avatarUrl(profile != null ? FileUrls.of(profile.getAvatarFileId()) : null)
                     .reactionType(reaction.getType())
                     .createdAt(reaction.getCreatedAt())
                     .build();

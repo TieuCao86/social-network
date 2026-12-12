@@ -1,6 +1,7 @@
 package com.socialnetwork.module.auth.controller;
 
 import com.socialnetwork.common.response.ApiResponse;
+import com.socialnetwork.config.CookieProperties;
 import com.socialnetwork.module.auth.dto.request.LoginRequest;
 import com.socialnetwork.module.auth.dto.response.AuthResult;
 import com.socialnetwork.module.auth.dto.response.LoginResponse;
@@ -23,7 +24,10 @@ import java.time.Duration;
 @RequiredArgsConstructor
 public class AuthController {
 
+    private static final String ACCESS_TOKEN_COOKIE = "access_token";
+
     private final AuthService authService;
+    private final CookieProperties cookieProperties;
 
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(
@@ -48,14 +52,8 @@ public class AuthController {
 
         if ("WEB".equalsIgnoreCase(clientType)) {
 
-            ResponseCookie cookie = ResponseCookie
-                    .from("access_token", result.getAccessToken())
-                    .httpOnly(true)
-                    .secure(false)
-                    .sameSite("Lax")
-                    .path("/")
-                    .maxAge(Duration.ofDays(1))
-                    .build();
+            ResponseCookie cookie =
+                    accessTokenCookie(result.getAccessToken(), Duration.ofDays(1));
 
             response.addHeader(
                     HttpHeaders.SET_COOKIE,
@@ -82,14 +80,7 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Void>> logout(
             HttpServletResponse response
     ) {
-        ResponseCookie cookie = ResponseCookie
-                .from("access_token", "")
-                .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
-                .path("/")
-                .maxAge(Duration.ZERO)
-                .build();
+        ResponseCookie cookie = accessTokenCookie("", Duration.ZERO);
 
         response.addHeader(
                 HttpHeaders.SET_COOKIE,
@@ -112,5 +103,16 @@ public class AuthController {
                 "Đăng ký tài khoản thành công",
                 response
         );
+    }
+
+    private ResponseCookie accessTokenCookie(String value, Duration maxAge) {
+        return ResponseCookie
+                .from(ACCESS_TOKEN_COOKIE, value)
+                .httpOnly(true)
+                .secure(cookieProperties.isSecure())
+                .sameSite(cookieProperties.getSameSite())
+                .path("/")
+                .maxAge(maxAge)
+                .build();
     }
 }

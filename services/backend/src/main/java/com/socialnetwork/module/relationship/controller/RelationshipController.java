@@ -33,7 +33,7 @@ public class RelationshipController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         RelationshipResponse response =
                 relationshipService.getRelationship(

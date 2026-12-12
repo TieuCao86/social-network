@@ -28,16 +28,18 @@ public interface CommentService {
     );
 
     Page<CommentResponse> getComments(
+            UUID currentUserId,
             UUID postId,
             Pageable pageable
     );
 
     Page<CommentResponse> getReplies(
+            UUID currentUserId,
             UUID commentId,
             Pageable pageable
     );
 
-    long countComments(UUID postId);
+    long countComments(UUID currentUserId, UUID postId);
 
-    long countReplies(UUID commentId);
+    long countReplies(UUID currentUserId, UUID commentId);
 }

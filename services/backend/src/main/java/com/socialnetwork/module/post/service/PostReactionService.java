@@ -12,5 +12,5 @@ public interface PostReactionService {
 
     ReactionResponse toggleReaction(UUID postId, UUID currentUserId, ReactionType type);
 
-    Page<ReactionUserResponse> getPostReactions(UUID postId, ReactionType type, Pageable pageable);
+    Page<ReactionUserResponse> getPostReactions(UUID postId, UUID viewerId, ReactionType type, Pageable pageable);
 }

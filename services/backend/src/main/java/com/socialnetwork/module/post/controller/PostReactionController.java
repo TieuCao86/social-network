@@ -55,7 +55,7 @@ public class PostReactionController {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         ReactionResponse response =
                 postReactionService.toggleReaction(
@@ -85,6 +85,8 @@ public class PostReactionController {
     @GetMapping("/{postId}/reactions")
     @ResponseStatus(HttpStatus.OK)
     public ApiResponse<Page<ReactionUserResponse>> getPostReactions(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+
             @PathVariable UUID postId,
 
             @RequestParam(required = false)
@@ -99,9 +101,16 @@ public class PostReactionController {
             Pageable pageable
     ) {
 
+        // Endpoint này public: khách chưa đăng nhập có viewerId = null
+        UUID viewerId =
+                userDetails != null
+                        ? userDetails.getUserId()
+                        : null;
+
         Page<ReactionUserResponse> response =
                 postReactionService.getPostReactions(
                         postId,
+                        viewerId,
                         type,
                         pageable
                 );

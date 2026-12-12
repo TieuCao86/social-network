@@ -31,3 +31,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Cấu hình và secret cục bộ, không commit
+application-local.yml
+application-local.yaml
+.env

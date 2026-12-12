@@ -6,6 +6,7 @@ import com.socialnetwork.module.comment.dto.request.CommentMediaRequest;
 import com.socialnetwork.module.comment.dto.request.CreateCommentRequest;
 import com.socialnetwork.module.comment.dto.request.UpdateCommentRequest;
 import com.socialnetwork.module.comment.dto.response.CommentAuthorResponse;
+import com.socialnetwork.module.comment.dto.response.CommentMediaResponse;
 import com.socialnetwork.module.comment.dto.response.CommentResponse;
 import com.socialnetwork.module.comment.entity.Comment;
 import com.socialnetwork.module.comment.entity.CommentMedia;
@@ -14,19 +15,25 @@ import com.socialnetwork.module.comment.mapper.CommentMapper;
 import com.socialnetwork.module.comment.repository.CommentMediaRepository;
 import com.socialnetwork.module.comment.repository.CommentRepository;
 import com.socialnetwork.module.comment.service.CommentService;
+import com.socialnetwork.module.post.entity.enums.PostStatus;
+import com.socialnetwork.module.post.policy.PostAccessPolicy;
+import com.socialnetwork.module.post.repository.PostRepository;
 import com.socialnetwork.module.user.entity.User;
 import com.socialnetwork.module.user.entity.UserProfile;
 import com.socialnetwork.module.user.repository.UserProfileRepository;
 import com.socialnetwork.module.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -40,6 +47,8 @@ public class CommentServiceImpl implements CommentService {
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
     private final CommentMapper commentMapper;
+    private final PostAccessPolicy postAccessPolicy;
+    private final PostRepository postRepository;
 
     // ============================================================
     // CREATE COMMENT
@@ -54,6 +63,9 @@ public class CommentServiceImpl implements CommentService {
         if (!hasContent && !hasMedia) {
             throw new BusinessException(ErrorCode.COMMENT_CONTENT_REQUIRED);
         }
+
+        // Bài viết phải tồn tại, ACTIVE và người dùng được phép xem (nếu không: 404)
+        postAccessPolicy.requireViewablePost(currentUserId, postId);
 
         if (request.getParentId() != null) {
             Comment parentComment = commentRepository.findById(request.getParentId())
@@ -99,7 +111,17 @@ public class CommentServiceImpl implements CommentService {
             commentMediaRepository.saveAll(mediaList);
         }
 
-        return toResponse(comment);
+        CommentResponse response = toResponse(comment);
+
+        // Tăng bộ đếm ở bước CUỐI để giữ khóa dòng `posts` ngắn nhất.
+        // Điều kiện status = ACTIVE nằm trong chính câu UPDATE nên việc kiểm tra
+        // và tăng là một bước nguyên tử. 0 dòng = bài vừa bị xóa giữa chừng,
+        // ném lỗi để rollback luôn comment vừa tạo.
+        if (postRepository.incrementCommentCount(postId, PostStatus.ACTIVE) == 0) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+
+        return response;
     }
 
     // ============================================================
@@ -157,23 +179,16 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional
     public void deleteComment(UUID currentUserId, UUID commentId) {
-        Comment comment = getComment(commentId);
+        Comment comment = commentRepository.findByIdForUpdate(commentId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.COMMENT_NOT_FOUND));
 
         validateOwner(comment, currentUserId);
         validateActive(comment);
 
         comment.setStatus(CommentStatus.DELETED);
-    }
 
-    // ============================================================
-    // GET COMMENTS
-    // ============================================================
-
-    @Override
-    public Page<CommentResponse> getComments(UUID postId, Pageable pageable) {
-        return commentRepository
-                .findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(postId, CommentStatus.ACTIVE, pageable)
-                .map(this::toResponse);
+        // flushAutomatically ghi status DELETED xuống DB trước khi trừ bộ đếm
+        postRepository.decrementCommentCount(comment.getPostId());
     }
 
     // ============================================================
@@ -181,13 +196,25 @@ public class CommentServiceImpl implements CommentService {
     // ============================================================
 
     @Override
-    public Page<CommentResponse> getReplies(UUID commentId, Pageable pageable) {
+    public Page<CommentResponse> getComments(UUID currentUserId, UUID postId, Pageable pageable) {
+        postAccessPolicy.requireViewablePost(currentUserId, postId);
+
+        return toResponsePage(
+                commentRepository.findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
+                        postId, CommentStatus.ACTIVE, pageable)
+        );
+    }
+
+    @Override
+    public Page<CommentResponse> getReplies(UUID currentUserId, UUID commentId, Pageable pageable) {
         Comment comment = getComment(commentId);
+        postAccessPolicy.requireViewablePost(currentUserId, comment.getPostId());
         validateActive(comment);
 
-        return commentRepository
-                .findByParentIdAndStatusOrderByCreatedAtAsc(commentId, CommentStatus.ACTIVE, pageable)
-                .map(this::toResponse);
+        return toResponsePage(
+                commentRepository.findByParentIdAndStatusOrderByCreatedAtAsc(
+                        commentId, CommentStatus.ACTIVE, pageable)
+        );
     }
 
     // ============================================================
@@ -195,71 +222,116 @@ public class CommentServiceImpl implements CommentService {
     // ============================================================
 
     @Override
-    public long countComments(UUID postId) {
+    public long countComments(UUID currentUserId, UUID postId) {
+        postAccessPolicy.requireViewablePost(currentUserId, postId);
+
         return commentRepository.countByPostIdAndStatus(postId, CommentStatus.ACTIVE);
     }
 
     @Override
-    public long countReplies(UUID commentId) {
+    public long countReplies(UUID currentUserId, UUID commentId) {
+        Comment comment = getComment(commentId);
+        postAccessPolicy.requireViewablePost(currentUserId, comment.getPostId());
+
         return commentRepository.countByParentIdAndStatus(commentId, CommentStatus.ACTIVE);
     }
 
     // ============================================================
-    // MAPPING COMMENT → RESPONSE
+    // MAPPING COMMENT → RESPONSE (gom query theo lô)
     // ============================================================
 
+    /** Một comment: dùng chung đường batch với danh sách 1 phần tử. */
     private CommentResponse toResponse(Comment comment) {
+        return toResponses(List.of(comment)).get(0);
+    }
 
-        CommentResponse response =
-                commentMapper.toResponse(comment);
-
-        User user =
-                userRepository.findById(comment.getUserId())
-                        .orElseThrow(() ->
-                                new BusinessException(
-                                        ErrorCode.USER_NOT_FOUND
-                                )
-                        );
-
-        UserProfile profile =
-                userProfileRepository.findById(comment.getUserId())
-                        .orElse(null);
-
-        response.setAuthor(
-                CommentAuthorResponse.builder()
-                        .userId(user.getId())
-                        .username(user.getUsername())
-                        .fullName(
-                                profile != null
-                                        ? profile.getFullName()
-                                        : null
-                        )
-                        .avatarFileId(
-                                profile != null
-                                        ? profile.getAvatarFileId()
-                                        : null
-                        )
-                        .build()
+    private Page<CommentResponse> toResponsePage(Page<Comment> page) {
+        return new PageImpl<>(
+                toResponses(page.getContent()),
+                page.getPageable(),
+                page.getTotalElements()
         );
+    }
 
-        response.setMediaList(
+    /**
+     * Map cả danh sách comment với đúng 4 query bất kể số lượng:
+     * user, profile, media, số reply (thay vì 4 query cho MỖI comment).
+     * Giữ nguyên thứ tự đầu vào.
+     */
+    private List<CommentResponse> toResponses(List<Comment> comments) {
+
+        if (comments.isEmpty()) {
+            return List.of();
+        }
+
+        List<UUID> commentIds = comments.stream()
+                .map(Comment::getId)
+                .toList();
+
+        List<UUID> userIds = comments.stream()
+                .map(Comment::getUserId)
+                .distinct()
+                .toList();
+
+        Map<UUID, User> userMap = userRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+
+        Map<UUID, UserProfile> profileMap = userProfileRepository.findAllById(userIds).stream()
+                .collect(Collectors.toMap(UserProfile::getUserId, Function.identity()));
+
+        // Query đã sắp xếp theo (commentId, sortOrder) nên mỗi nhóm giữ đúng thứ tự media
+        Map<UUID, List<CommentMediaResponse>> mediaMap =
                 commentMediaRepository
-                        .findByCommentIdOrderBySortOrderAsc(
-                                comment.getId()
-                        )
+                        .findByCommentIdInOrderByCommentIdAscSortOrderAsc(commentIds)
                         .stream()
-                        .map(commentMapper::toMediaResponse)
-                        .toList()
-        );
+                        .collect(Collectors.groupingBy(
+                                CommentMedia::getCommentId,
+                                Collectors.mapping(
+                                        commentMapper::toMediaResponse,
+                                        Collectors.toList()
+                                )
+                        ));
 
-        response.setReplyCount(
-                commentRepository.countByParentIdAndStatus(
-                        comment.getId(),
-                        CommentStatus.ACTIVE
-                )
-        );
+        Map<UUID, Long> replyCountMap =
+                commentRepository
+                        .countRepliesByParentIds(commentIds, CommentStatus.ACTIVE)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                CommentRepository.ReplyCountView::getParentId,
+                                CommentRepository.ReplyCountView::getTotal
+                        ));
 
-        return response;
+        return comments.stream()
+                .map(comment -> {
+                    User user = userMap.get(comment.getUserId());
+                    if (user == null) {
+                        throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+                    }
+
+                    UserProfile profile = profileMap.get(comment.getUserId());
+
+                    CommentResponse response = commentMapper.toResponse(comment);
+
+                    response.setAuthor(
+                            CommentAuthorResponse.builder()
+                                    .userId(user.getId())
+                                    .username(user.getUsername())
+                                    .fullName(profile != null ? profile.getFullName() : null)
+                                    .avatarFileId(profile != null ? profile.getAvatarFileId() : null)
+                                    .build()
+                    );
+
+                    response.setMediaList(
+                            mediaMap.getOrDefault(comment.getId(), List.of())
+                    );
+
+                    response.setReplyCount(
+                            replyCountMap.getOrDefault(comment.getId(), 0L)
+                    );
+
+                    return response;
+                })
+                .toList();
     }
 
     // ============================================================

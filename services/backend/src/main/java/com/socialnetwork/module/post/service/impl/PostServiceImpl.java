@@ -11,6 +11,7 @@ import com.socialnetwork.module.post.entity.enums.PostStatus;
 import com.socialnetwork.module.post.entity.enums.PostVisibility;
 import com.socialnetwork.module.post.entity.enums.ReactionType;
 import com.socialnetwork.module.post.mapper.PostMapper;
+import com.socialnetwork.module.post.policy.PostAccessPolicy;
 import com.socialnetwork.module.post.repository.PostMediaRepository;
 import com.socialnetwork.module.post.repository.PostReactionRepository;
 import com.socialnetwork.module.post.repository.PostRepository;
@@ -41,6 +42,7 @@ public class PostServiceImpl implements PostService {
     private final UserRepository userRepository;
 
     private final PostMapper postMapper;
+    private final PostAccessPolicy postAccessPolicy;
 
     /**
      * Tạo bài viết mới kèm media.
@@ -119,6 +121,11 @@ public class PostServiceImpl implements PostService {
                         )
                 );
 
+        // Không đủ quyền xem thì trả 404 (không lộ việc bài viết tồn tại)
+        if (!postAccessPolicy.canView(currentUserId, post)) {
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+
         List<PostMedia> mediaList =
                 postMediaRepository
                         .findByPostIdOrderBySortOrderAsc(postId);
@@ -156,12 +163,22 @@ public class PostServiceImpl implements PostService {
             Pageable pageable
     ) {
 
+        // Chỉ lấy các mức visibility mà người xem được phép thấy
+        Set<PostVisibility> visibleLevels =
+                postAccessPolicy.visibleLevels(currentUserId, authorId);
+
+        if (visibleLevels.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
         Page<Post> postsPage =
-                postRepository.findByAuthorIdAndStatusOrderByCreatedAtDesc(
-                        authorId,
-                        PostStatus.ACTIVE,
-                        pageable
-                );
+                postRepository
+                        .findByAuthorIdAndStatusAndVisibilityInOrderByCreatedAtDesc(
+                                authorId,
+                                PostStatus.ACTIVE,
+                                visibleLevels,
+                                pageable
+                        );
 
         return buildResponsePage(postsPage, currentUserId);
     }

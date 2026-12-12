@@ -33,7 +33,7 @@ public class FileController {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
-        UUID userId = userDetails.getUser().getId();
+        UUID userId = userDetails.getUserId();
 
         FileResponse response = fileService.upload(file, userId);
 

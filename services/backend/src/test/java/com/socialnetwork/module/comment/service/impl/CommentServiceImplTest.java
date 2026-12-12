@@ -4,13 +4,20 @@ import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.module.comment.dto.request.CreateCommentRequest;
 import com.socialnetwork.module.comment.dto.request.UpdateCommentRequest;
+import com.socialnetwork.module.comment.dto.response.CommentMediaResponse;
 import com.socialnetwork.module.comment.dto.response.CommentResponse;
 import com.socialnetwork.module.comment.entity.Comment;
+import com.socialnetwork.module.comment.entity.CommentMedia;
 import com.socialnetwork.module.comment.entity.CommentStatus;
 import com.socialnetwork.module.comment.mapper.CommentMapper;
 import com.socialnetwork.module.comment.repository.CommentMediaRepository;
 import com.socialnetwork.module.comment.repository.CommentRepository;
+import com.socialnetwork.module.post.entity.Post;
+import com.socialnetwork.module.post.entity.enums.PostStatus;
+import com.socialnetwork.module.post.policy.PostAccessPolicy;
+import com.socialnetwork.module.post.repository.PostRepository;
 import com.socialnetwork.module.user.entity.User;
+import com.socialnetwork.module.user.entity.UserProfile;
 import com.socialnetwork.module.user.repository.UserProfileRepository;
 import com.socialnetwork.module.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +59,12 @@ class CommentServiceImplTest {
     @Mock
     private UserProfileRepository userProfileRepository;
 
+    @Mock
+    private PostAccessPolicy postAccessPolicy;
+
+    @Mock
+    private PostRepository postRepository;
+
     @InjectMocks
     private CommentServiceImpl commentService;
 
@@ -91,23 +104,36 @@ class CommentServiceImplTest {
                 .status(CommentStatus.ACTIVE)
                 .build();
 
-        sampleResponse = CommentResponse.builder()
-                .commentId(commentId)
+        sampleComment = Comment.builder()
+                .id(commentId)
                 .postId(postId)
+                .userId(currentUserId)
+                .parentId(null)
                 .content("Đây là comment test")
                 .status(CommentStatus.ACTIVE)
                 .build();
 
-        lenient().when(userRepository.findById(any()))
-                .thenReturn(Optional.of(
+        // Mặc định: người dùng được phép xem bài viết. Các test phân quyền
+        // ở cuối file ghi đè bằng thenThrow(...).
+        lenient().when(postAccessPolicy.requireViewablePost(any(), any()))
+                .thenReturn(Post.builder().id(postId).authorId(otherUserId).build());
+
+        // Mặc định: UPDATE comment_count ảnh hưởng 1 dòng (bài còn ACTIVE).
+        // Mockito trả 0 cho method int nếu không stub, khi đó createComment
+        // sẽ coi như bài không còn và ném 404.
+        lenient().when(postRepository.incrementCommentCount(any(), any()))
+                .thenReturn(1);
+
+        lenient().when(userRepository.findAllById(any()))
+                .thenReturn(List.of(
                         User.builder()
                                 .id(currentUserId)
                                 .username("test_user")
                                 .build()
                 ));
 
-        lenient().when(userProfileRepository.findById(any()))
-                .thenReturn(Optional.empty());
+        lenient().when(userProfileRepository.findAllById(any()))
+                .thenReturn(List.of());
     }
 
     // ============================================================
@@ -156,6 +182,10 @@ class CommentServiceImplTest {
             verify(commentMapper).toEntity(request);
             verify(commentRepository).save(comment);
             verify(commentMapper).toResponse(sampleComment);
+
+            // comment_count của bài được tăng đúng 1 lần
+            verify(postRepository)
+                    .incrementCommentCount(postId, PostStatus.ACTIVE);
         }
 
         @Test
@@ -201,6 +231,10 @@ class CommentServiceImplTest {
 
             verify(commentRepository)
                     .save(reply);
+
+            // reply cũng được tính vào comment_count của bài
+            verify(postRepository)
+                    .incrementCommentCount(postId, PostStatus.ACTIVE);
         }
 
         @Test
@@ -231,6 +265,9 @@ class CommentServiceImplTest {
 
             verify(commentRepository, never())
                     .save(any());
+
+            verify(postRepository, never())
+                    .incrementCommentCount(any(), any());
         }
 
         @Test
@@ -263,6 +300,9 @@ class CommentServiceImplTest {
 
             verify(commentRepository, never())
                     .save(any());
+
+            verify(postRepository, never())
+                    .incrementCommentCount(any(), any());
         }
 
         @Test
@@ -295,6 +335,44 @@ class CommentServiceImplTest {
 
             verify(commentRepository, never())
                     .save(any());
+
+            verify(postRepository, never())
+                    .incrementCommentCount(any(), any());
+        }
+
+        @Test
+        @DisplayName("Bài biến mất giữa chừng (UPDATE 0 dòng) -> 404 để rollback comment")
+        void createComment_IncrementAffectsNoRow_ThrowsNotFound() {
+
+            CreateCommentRequest request = CreateCommentRequest.builder()
+                    .content("Xin chào")
+                    .build();
+
+            when(commentMapper.toEntity(request))
+                    .thenReturn(Comment.builder().content("Xin chào").build());
+
+            when(commentRepository.save(any(Comment.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(0));
+
+            when(commentMapper.toResponse(any(Comment.class)))
+                    .thenReturn(sampleResponse);
+
+            when(postRepository.incrementCommentCount(postId, PostStatus.ACTIVE))
+                    .thenReturn(0);
+
+            BusinessException exception = assertThrows(
+                    BusinessException.class,
+                    () -> commentService.createComment(
+                            currentUserId,
+                            postId,
+                            request
+                    )
+            );
+
+            assertEquals(
+                    ErrorCode.RESOURCE_NOT_FOUND,
+                    exception.getErrorCode()
+            );
         }
     }
 
@@ -442,10 +520,10 @@ class CommentServiceImplTest {
     class DeleteCommentTests {
 
         @Test
-        @DisplayName("Xóa comment thành công bằng soft delete")
+        @DisplayName("Xóa comment thành công bằng soft delete và giảm comment_count")
         void deleteComment_Success() {
 
-            when(commentRepository.findById(commentId))
+            when(commentRepository.findByIdForUpdate(commentId))
                     .thenReturn(Optional.of(sampleComment));
 
             commentService.deleteComment(
@@ -459,7 +537,10 @@ class CommentServiceImplTest {
             );
 
             verify(commentRepository)
-                    .findById(commentId);
+                    .findByIdForUpdate(commentId);
+
+            verify(postRepository)
+                    .decrementCommentCount(postId);
 
             verify(commentRepository, never())
                     .delete(any());
@@ -469,7 +550,7 @@ class CommentServiceImplTest {
         @DisplayName("Xóa thất bại khi không tìm thấy comment")
         void deleteComment_NotFound_ThrowsException() {
 
-            when(commentRepository.findById(commentId))
+            when(commentRepository.findByIdForUpdate(commentId))
                     .thenReturn(Optional.empty());
 
             BusinessException exception = assertThrows(
@@ -487,13 +568,16 @@ class CommentServiceImplTest {
 
             verify(commentRepository, never())
                     .delete(any());
+
+            verify(postRepository, never())
+                    .decrementCommentCount(any());
         }
 
         @Test
         @DisplayName("Xóa thất bại khi không phải chủ comment")
         void deleteComment_NotOwner_ThrowsException() {
 
-            when(commentRepository.findById(commentId))
+            when(commentRepository.findByIdForUpdate(commentId))
                     .thenReturn(Optional.of(sampleComment));
 
             BusinessException exception = assertThrows(
@@ -513,15 +597,18 @@ class CommentServiceImplTest {
                     CommentStatus.ACTIVE,
                     sampleComment.getStatus()
             );
+
+            verify(postRepository, never())
+                    .decrementCommentCount(any());
         }
 
         @Test
-        @DisplayName("Xóa thất bại khi comment đã bị xóa")
+        @DisplayName("Xóa thất bại khi comment đã bị xóa (không trừ bộ đếm lần nữa)")
         void deleteComment_AlreadyDeleted_ThrowsException() {
 
             sampleComment.setStatus(CommentStatus.DELETED);
 
-            when(commentRepository.findById(commentId))
+            when(commentRepository.findByIdForUpdate(commentId))
                     .thenReturn(Optional.of(sampleComment));
 
             BusinessException exception = assertThrows(
@@ -536,6 +623,9 @@ class CommentServiceImplTest {
                     ErrorCode.COMMENT_DELETED,
                     exception.getErrorCode()
             );
+
+            verify(postRepository, never())
+                    .decrementCommentCount(any());
         }
     }
 
@@ -574,6 +664,7 @@ class CommentServiceImplTest {
 
             Page<CommentResponse> result =
                     commentService.getComments(
+                            currentUserId,
                             postId,
                             pageable
                     );
@@ -612,6 +703,7 @@ class CommentServiceImplTest {
 
             Page<CommentResponse> result =
                     commentService.getComments(
+                            currentUserId,
                             postId,
                             pageable
                     );
@@ -675,6 +767,7 @@ class CommentServiceImplTest {
 
             Page<CommentResponse> result =
                     commentService.getReplies(
+                            currentUserId,
                             commentId,
                             pageable
                     );
@@ -703,6 +796,7 @@ class CommentServiceImplTest {
             BusinessException exception = assertThrows(
                     BusinessException.class,
                     () -> commentService.getReplies(
+                            currentUserId,
                             commentId,
                             pageable
                     )
@@ -733,6 +827,7 @@ class CommentServiceImplTest {
             BusinessException exception = assertThrows(
                     BusinessException.class,
                     () -> commentService.getReplies(
+                            currentUserId,
                             commentId,
                             pageable
                     )
@@ -770,7 +865,7 @@ class CommentServiceImplTest {
             )).thenReturn(10L);
 
             long result =
-                    commentService.countComments(postId);
+                    commentService.countComments(currentUserId, postId);
 
             assertEquals(10L, result);
 
@@ -791,7 +886,7 @@ class CommentServiceImplTest {
             )).thenReturn(0L);
 
             long result =
-                    commentService.countComments(postId);
+                    commentService.countComments(currentUserId, postId);
 
             assertEquals(0L, result);
         }
@@ -809,13 +904,16 @@ class CommentServiceImplTest {
         @DisplayName("Đếm số replies của comment")
         void countReplies_Success() {
 
+            when(commentRepository.findById(commentId))
+                    .thenReturn(Optional.of(sampleComment));
+
             when(commentRepository.countByParentIdAndStatus(
                     commentId,
                     CommentStatus.ACTIVE
             )).thenReturn(5L);
 
             long result =
-                    commentService.countReplies(commentId);
+                    commentService.countReplies(currentUserId, commentId);
 
             assertEquals(5L, result);
 
@@ -830,15 +928,371 @@ class CommentServiceImplTest {
         @DisplayName("Không có reply trả về 0")
         void countReplies_Empty_ReturnsZero() {
 
+            when(commentRepository.findById(commentId))
+                    .thenReturn(Optional.of(sampleComment));
+
             when(commentRepository.countByParentIdAndStatus(
                     commentId,
                     CommentStatus.ACTIVE
             )).thenReturn(0L);
 
             long result =
-                    commentService.countReplies(commentId);
+                    commentService.countReplies(currentUserId, commentId);
 
             assertEquals(0L, result);
+        }
+    }
+
+    // ============================================================
+    // 8. PHÂN QUYỀN XEM BÀI VIẾT (PostAccessPolicy)
+    // ============================================================
+
+    @Nested
+    @DisplayName("Phân quyền xem bài viết")
+    class PostAccessTests {
+
+        private final Pageable pageable = PageRequest.of(0, 10);
+
+        private void denyAccess() {
+            when(postAccessPolicy.requireViewablePost(currentUserId, postId))
+                    .thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        }
+
+        private void assertNotFound(
+                org.junit.jupiter.api.function.Executable action
+        ) {
+            BusinessException ex =
+                    assertThrows(BusinessException.class, action);
+
+            assertEquals(
+                    ErrorCode.RESOURCE_NOT_FOUND,
+                    ex.getErrorCode()
+            );
+        }
+
+        @Test
+        @DisplayName("createComment - Không xem được bài -> 404, không lưu comment, không tăng bộ đếm")
+        void createComment_NotViewable_ThrowsNotFound() {
+
+            denyAccess();
+
+            CreateCommentRequest request = CreateCommentRequest.builder()
+                    .content("Comment vào bài riêng tư")
+                    .build();
+
+            assertNotFound(() -> commentService.createComment(
+                    currentUserId,
+                    postId,
+                    request
+            ));
+
+            verify(commentRepository, never()).save(any());
+            verify(postRepository, never())
+                    .incrementCommentCount(any(), any());
+            verifyNoInteractions(commentMapper, commentMediaRepository);
+        }
+
+        @Test
+        @DisplayName("createComment - Nội dung rỗng vẫn báo lỗi validate như cũ, không tra quyền")
+        void createComment_EmptyContent_FailsBeforeAccessCheck() {
+
+            CreateCommentRequest request = CreateCommentRequest.builder()
+                    .content("  ")
+                    .build();
+
+            BusinessException ex = assertThrows(
+                    BusinessException.class,
+                    () -> commentService.createComment(
+                            currentUserId,
+                            postId,
+                            request
+                    )
+            );
+
+            assertEquals(
+                    ErrorCode.COMMENT_CONTENT_REQUIRED,
+                    ex.getErrorCode()
+            );
+
+            verifyNoInteractions(postAccessPolicy);
+        }
+
+        @Test
+        @DisplayName("getComments - Không xem được bài -> 404, không đọc comment")
+        void getComments_NotViewable_ThrowsNotFound() {
+
+            denyAccess();
+
+            assertNotFound(() -> commentService.getComments(
+                    currentUserId,
+                    postId,
+                    pageable
+            ));
+
+            verifyNoInteractions(commentRepository, commentMapper);
+        }
+
+        @Test
+        @DisplayName("getComments - Truyền đúng viewer và postId cho policy")
+        void getComments_PassesViewerAndPostToPolicy() {
+
+            when(commentRepository
+                    .findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
+                            postId,
+                            CommentStatus.ACTIVE,
+                            pageable
+                    ))
+                    .thenReturn(Page.empty(pageable));
+
+            commentService.getComments(otherUserId, postId, pageable);
+
+            verify(postAccessPolicy)
+                    .requireViewablePost(otherUserId, postId);
+        }
+
+        @Test
+        @DisplayName("getReplies - Không xem được bài -> 404 (ưu tiên hơn lỗi comment đã xóa)")
+        void getReplies_NotViewable_ThrowsNotFound() {
+
+            sampleComment.setStatus(CommentStatus.DELETED);
+
+            when(commentRepository.findById(commentId))
+                    .thenReturn(Optional.of(sampleComment));
+
+            denyAccess();
+
+            assertNotFound(() -> commentService.getReplies(
+                    currentUserId,
+                    commentId,
+                    pageable
+            ));
+
+            verify(commentRepository, never())
+                    .findByParentIdAndStatusOrderByCreatedAtAsc(
+                            any(),
+                            any(),
+                            any()
+                    );
+        }
+
+        @Test
+        @DisplayName("countComments - Không xem được bài -> 404, không đếm")
+        void countComments_NotViewable_ThrowsNotFound() {
+
+            denyAccess();
+
+            assertNotFound(() -> commentService.countComments(
+                    currentUserId,
+                    postId
+            ));
+
+            verifyNoInteractions(commentRepository);
+        }
+
+        @Test
+        @DisplayName("countReplies - Comment không tồn tại -> COMMENT_NOT_FOUND")
+        void countReplies_CommentMissing_ThrowsNotFound() {
+
+            when(commentRepository.findById(commentId))
+                    .thenReturn(Optional.empty());
+
+            BusinessException ex = assertThrows(
+                    BusinessException.class,
+                    () -> commentService.countReplies(
+                            currentUserId,
+                            commentId
+                    )
+            );
+
+            assertEquals(ErrorCode.COMMENT_NOT_FOUND, ex.getErrorCode());
+            verify(commentRepository, never())
+                    .countByParentIdAndStatus(any(), any());
+        }
+
+        @Test
+        @DisplayName("countReplies - Không xem được bài chứa comment -> 404, không đếm")
+        void countReplies_NotViewable_ThrowsNotFound() {
+
+            when(commentRepository.findById(commentId))
+                    .thenReturn(Optional.of(sampleComment));
+
+            denyAccess();
+
+            assertNotFound(() -> commentService.countReplies(
+                    currentUserId,
+                    commentId
+            ));
+
+            verify(commentRepository, never())
+                    .countByParentIdAndStatus(any(), any());
+        }
+
+        @Nested
+        @DisplayName("Gom query theo lô khi map response")
+        class BatchMappingTests {
+
+            private final Pageable pageable = PageRequest.of(0, 10);
+
+            private Comment commentBy(UUID userId, String content) {
+                return Comment.builder()
+                        .id(UUID.randomUUID())
+                        .postId(postId)
+                        .userId(userId)
+                        .content(content)
+                        .status(CommentStatus.ACTIVE)
+                        .build();
+            }
+
+            private CommentRepository.ReplyCountView replyCount(UUID parentId, long total) {
+                return new CommentRepository.ReplyCountView() {
+                    @Override
+                    public UUID getParentId() {
+                        return parentId;
+                    }
+
+                    @Override
+                    public Long getTotal() {
+                        return total;
+                    }
+                };
+            }
+
+            @Test
+            @DisplayName("getComments - 3 comment chỉ tốn 1 lần mỗi loại truy vấn, dữ liệu ghép đúng")
+            void getComments_BatchesQueriesAndMapsCorrectly() {
+
+                UUID secondUserId = UUID.randomUUID();
+                UUID avatarFileId = UUID.randomUUID();
+
+                Comment c1 = commentBy(currentUserId, "một");
+                Comment c2 = commentBy(secondUserId, "hai");
+                Comment c3 = commentBy(currentUserId, "ba");
+
+                when(commentRepository
+                        .findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
+                                postId, CommentStatus.ACTIVE, pageable))
+                        .thenReturn(new PageImpl<>(List.of(c1, c2, c3), pageable, 3));
+
+                when(commentMapper.toResponse(any(Comment.class)))
+                        .thenAnswer(inv -> {
+                            Comment c = inv.getArgument(0);
+                            return CommentResponse.builder()
+                                    .commentId(c.getId())
+                                    .postId(postId)
+                                    .content(c.getContent())
+                                    .status(CommentStatus.ACTIVE)
+                                    .build();
+                        });
+
+                when(commentMapper.toMediaResponse(any(CommentMedia.class)))
+                        .thenAnswer(inv -> {
+                            CommentMedia m = inv.getArgument(0);
+                            return CommentMediaResponse.builder()
+                                    .mediaId(m.getId())
+                                    .fileId(m.getFileId())
+                                    .sortOrder(m.getSortOrder())
+                                    .build();
+                        });
+
+                when(userRepository.findAllById(any()))
+                        .thenReturn(List.of(
+                                User.builder().id(currentUserId).username("u1").build(),
+                                User.builder().id(secondUserId).username("u2").build()
+                        ));
+
+                when(userProfileRepository.findAllById(any()))
+                        .thenReturn(List.of(
+                                UserProfile.builder()
+                                        .userId(secondUserId)
+                                        .fullName("User Two")
+                                        .avatarFileId(avatarFileId)
+                                        .build()
+                        ));
+
+                when(commentMediaRepository
+                        .findByCommentIdInOrderByCommentIdAscSortOrderAsc(any()))
+                        .thenReturn(List.of(
+                                CommentMedia.builder().id(UUID.randomUUID())
+                                        .commentId(c2.getId()).fileId(UUID.randomUUID())
+                                        .sortOrder(0).build(),
+                                CommentMedia.builder().id(UUID.randomUUID())
+                                        .commentId(c2.getId()).fileId(UUID.randomUUID())
+                                        .sortOrder(1).build()
+                        ));
+
+                when(commentRepository.countRepliesByParentIds(any(), eq(CommentStatus.ACTIVE)))
+                        .thenReturn(List.of(replyCount(c1.getId(), 5)));
+
+                Page<CommentResponse> result =
+                        commentService.getComments(currentUserId, postId, pageable);
+
+                // Thứ tự và tổng được giữ nguyên
+                assertEquals(3, result.getTotalElements());
+                assertEquals(
+                        List.of(c1.getId(), c2.getId(), c3.getId()),
+                        result.getContent().stream().map(CommentResponse::getCommentId).toList()
+                );
+
+                CommentResponse r1 = result.getContent().get(0);
+                CommentResponse r2 = result.getContent().get(1);
+                CommentResponse r3 = result.getContent().get(2);
+
+                // Tác giả
+                assertEquals("u1", r1.getAuthor().getUsername());
+                assertNull(r1.getAuthor().getFullName());
+                assertEquals("u2", r2.getAuthor().getUsername());
+                assertEquals("User Two", r2.getAuthor().getFullName());
+                assertEquals(avatarFileId, r2.getAuthor().getAvatarFileId());
+
+                // Media ghép đúng comment, đúng thứ tự
+                assertTrue(r1.getMediaList().isEmpty());
+                assertEquals(2, r2.getMediaList().size());
+                assertEquals(0, r2.getMediaList().get(0).getSortOrder());
+                assertEquals(1, r2.getMediaList().get(1).getSortOrder());
+                assertTrue(r3.getMediaList().isEmpty());
+
+                // Số reply: comment không có trong kết quả GROUP BY là 0
+                assertEquals(5L, r1.getReplyCount());
+                assertEquals(0L, r2.getReplyCount());
+                assertEquals(0L, r3.getReplyCount());
+
+                // Mỗi loại truy vấn đúng 1 lần
+                verify(userRepository, times(1)).findAllById(any());
+                verify(userProfileRepository, times(1)).findAllById(any());
+                verify(commentMediaRepository, times(1))
+                        .findByCommentIdInOrderByCommentIdAscSortOrderAsc(any());
+                verify(commentRepository, times(1))
+                        .countRepliesByParentIds(any(), eq(CommentStatus.ACTIVE));
+
+                // Và không còn truy vấn từng comment
+                verify(userRepository, never()).findById(any());
+                verify(userProfileRepository, never()).findById(any());
+                verify(commentMediaRepository, never())
+                        .findByCommentIdOrderBySortOrderAsc(any());
+                verify(commentRepository, never())
+                        .countByParentIdAndStatus(any(), any());
+            }
+
+            @Test
+            @DisplayName("getComments - Tác giả không tồn tại -> USER_NOT_FOUND như cũ")
+            void getComments_AuthorMissing_ThrowsUserNotFound() {
+
+                Comment orphan = commentBy(UUID.randomUUID(), "mồ côi");
+
+                when(commentRepository
+                        .findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
+                                postId, CommentStatus.ACTIVE, pageable))
+                        .thenReturn(new PageImpl<>(List.of(orphan), pageable, 1));
+
+                when(userRepository.findAllById(any())).thenReturn(List.of());
+
+                BusinessException ex = assertThrows(
+                        BusinessException.class,
+                        () -> commentService.getComments(currentUserId, postId, pageable)
+                );
+
+                assertEquals(ErrorCode.USER_NOT_FOUND, ex.getErrorCode());
+            }
         }
     }
 }

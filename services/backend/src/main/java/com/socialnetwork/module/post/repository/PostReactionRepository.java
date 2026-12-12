@@ -5,6 +5,7 @@ import com.socialnetwork.module.post.entity.enums.ReactionType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -120,5 +121,56 @@ public interface PostReactionRepository
             UUID postId,
             ReactionType type,
             Pageable pageable
+    );
+
+    /**
+     * Thêm reaction nếu user CHƯA có. Trả về 1 nếu thêm được,
+     * 0 nếu đã có (request song song của cùng user vừa thêm trước).
+     * id / created_at / updated_at dùng DEFAULT của bảng.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            INSERT INTO post_reactions (post_id, user_id, type)
+            VALUES (:postId, :userId, :type)
+            ON CONFLICT (post_id, user_id) DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(
+            @Param("postId") UUID postId,
+            @Param("userId") UUID userId,
+            @Param("type") String type
+    );
+
+    /**
+     * Xóa reaction nếu đang đúng type. Trả về 0 nếu đã bị xóa/đổi bởi request khác.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            DELETE FROM PostReaction r
+             WHERE r.postId = :postId
+               AND r.userId = :userId
+               AND r.type = :type
+            """)
+    int removeReaction(
+            @Param("postId") UUID postId,
+            @Param("userId") UUID userId,
+            @Param("type") ReactionType type
+    );
+
+    /**
+     * Đổi type nếu đang đúng oldType. Trả về 0 nếu đã bị request khác thay đổi.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE PostReaction r
+               SET r.type = :newType
+             WHERE r.postId = :postId
+               AND r.userId = :userId
+               AND r.type = :oldType
+            """)
+    int changeType(
+            @Param("postId") UUID postId,
+            @Param("userId") UUID userId,
+            @Param("oldType") ReactionType oldType,
+            @Param("newType") ReactionType newType
     );
 }

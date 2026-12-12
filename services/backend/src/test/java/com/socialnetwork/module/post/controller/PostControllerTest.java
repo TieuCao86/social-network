@@ -116,6 +116,20 @@ class PostControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/posts/feed - Chưa đăng nhập trả 401")
+    void getFeed_Unauthenticated_Returns401() throws Exception {
+        mockMvc.perform(get("/api/posts/feed"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("GET /api/posts/{id}/reactions - Chưa đăng nhập trả 401")
+    void getPostReactions_Unauthenticated_Returns401() throws Exception {
+        mockMvc.perform(get("/api/posts/{id}/reactions", UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @DisplayName("POST /api/posts - Bắt lỗi khi bài viết trống cả Content lẫn Media")
     void createPost_EmptyContentAndMedia_ShouldReturnBadRequest() throws Exception {
         PostCreateRequest request = new PostCreateRequest();

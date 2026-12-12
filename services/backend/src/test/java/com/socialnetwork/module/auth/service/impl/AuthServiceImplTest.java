@@ -84,7 +84,9 @@ class AuthServiceImplTest {
 
         when(jwtTokenProvider.generateToken(
                 activeUser.getId(),
-                activeUser.getUsername()
+                activeUser.getUsername(),
+                activeUser.getRole(),
+                activeUser.getStatus()
         )).thenReturn("mock-jwt-token");
 
         AuthResult result = authService.login(request);
@@ -118,7 +120,9 @@ class AuthServiceImplTest {
 
         verify(jwtTokenProvider).generateToken(
                 activeUser.getId(),
-                activeUser.getUsername()
+                activeUser.getUsername(),
+                activeUser.getRole(),
+                activeUser.getStatus()
         );
     }
 
@@ -147,7 +151,9 @@ class AuthServiceImplTest {
 
         when(jwtTokenProvider.generateToken(
                 activeUser.getId(),
-                activeUser.getUsername()
+                activeUser.getUsername(),
+                activeUser.getRole(),
+                activeUser.getStatus()
         )).thenReturn("mock-jwt-token");
 
         AuthResult result = authService.login(request);

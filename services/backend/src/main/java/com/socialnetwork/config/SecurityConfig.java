@@ -68,7 +68,15 @@ public class SecurityConfig {
                         // 2. PUBLIC API ĐĂNG KÝ USER
                         .requestMatchers(HttpMethod.POST, "/api/users").permitAll()
 
-                        .requestMatchers(HttpMethod.GET, "/api/posts/**").permitAll()
+                                // POSTS (giống Facebook): chưa đăng nhập chỉ xem được từng bài và trang bài của một người.
+                                // Feed bắt buộc đăng nhập. PHẢI đặt TRƯỚC rule bên dưới vì "/api/posts/feed"
+                                // cũng khớp mẫu "/api/posts/{id}".
+                                .requestMatchers(HttpMethod.GET, "/api/posts/feed").authenticated()
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/posts/{id}",
+                                        "/api/posts/user/{authorId}"
+                                ).permitAll()
 
                         // 3. ADMIN APIS
                         .requestMatchers("/api/admin/**")

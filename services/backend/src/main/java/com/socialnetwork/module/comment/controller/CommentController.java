@@ -34,7 +34,7 @@ public class CommentController {
             @Valid @RequestBody CreateCommentRequest request
     ) {
         CommentResponse response = commentService.createComment(
-                userDetails.getUser().getId(),
+                userDetails.getUserId(),
                 postId,
                 request
         );
@@ -51,11 +51,16 @@ public class CommentController {
 
     @GetMapping("/posts/{postId}")
     public ApiResponse<Page<CommentResponse>> getComments(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID postId,
             @PageableDefault(size = 10) Pageable pageable
     ) {
         Page<CommentResponse> response =
-                commentService.getComments(postId, pageable);
+                commentService.getComments(
+                        userDetails.getUserId(),
+                        postId,
+                        pageable
+                );
 
         return ApiResponse.success(
                 "Lấy danh sách bình luận thành công.",
@@ -69,11 +74,16 @@ public class CommentController {
 
     @GetMapping("/{commentId}/replies")
     public ApiResponse<Page<CommentResponse>> getReplies(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID commentId,
             @PageableDefault(size = 10) Pageable pageable
     ) {
         Page<CommentResponse> response =
-                commentService.getReplies(commentId, pageable);
+                commentService.getReplies(
+                        userDetails.getUserId(),
+                        commentId,
+                        pageable
+                );
 
         return ApiResponse.success(
                 "Lấy danh sách phản hồi thành công.",
@@ -83,9 +93,13 @@ public class CommentController {
 
     @GetMapping("/{commentId}/replies/count")
     public ApiResponse<Long> countReplies(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID commentId
     ) {
-        long count = commentService.countReplies(commentId);
+        long count = commentService.countReplies(
+                userDetails.getUserId(),
+                commentId
+        );
 
         return ApiResponse.success(
                 "Đếm số lượng phản hồi thành công.",
@@ -99,9 +113,13 @@ public class CommentController {
 
     @GetMapping("/posts/{postId}/count")
     public ApiResponse<Long> countComments(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID postId
     ) {
-        long count = commentService.countComments(postId);
+        long count = commentService.countComments(
+                userDetails.getUserId(),
+                postId
+        );
 
         return ApiResponse.success(
                 "Đếm số lượng bình luận thành công.",
@@ -120,7 +138,7 @@ public class CommentController {
             @Valid @RequestBody UpdateCommentRequest request
     ) {
         CommentResponse response = commentService.updateComment(
-                userDetails.getUser().getId(),
+                userDetails.getUserId(),
                 commentId,
                 request
         );
@@ -141,7 +159,7 @@ public class CommentController {
             @PathVariable UUID commentId
     ) {
         commentService.deleteComment(
-                userDetails.getUser().getId(),
+                userDetails.getUserId(),
                 commentId
         );
 

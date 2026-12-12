@@ -1,8 +1,12 @@
 package com.socialnetwork.common.security;
 
+import com.socialnetwork.module.user.entity.UserRole;
+import com.socialnetwork.module.user.entity.UserStatus;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -13,6 +17,10 @@ import java.util.UUID;
 
 @Component
 public class JwtTokenProvider {
+
+    private static final String CLAIM_USERNAME = "username";
+    private static final String CLAIM_ROLE = "role";
+    private static final String CLAIM_STATUS = "status";
 
     @Value("${app.jwt.secret}")
     private String jwtSecret;
@@ -26,17 +34,51 @@ public class JwtTokenProvider {
         );
     }
 
-    public String generateToken(UUID userId, String username) {
+    public String generateToken(
+            UUID userId,
+            String username,
+            UserRole role,
+            UserStatus status
+    ) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + jwtExpirationMs);
 
         return Jwts.builder()
                 .subject(userId.toString())
-                .claim("username", username)
+                .claim(CLAIM_USERNAME, username)
+                .claim(CLAIM_ROLE, role.name())
+                .claim(CLAIM_STATUS, status.name())
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())
                 .compact();
+    }
+
+    /**
+     * Parse và xác thực token một lần, trả về toàn bộ thông tin cần thiết.
+     * Ném JwtException nếu token sai chữ ký, hết hạn, hoặc thiếu/sai claim
+     * (ví dụ token cũ được cấp trước khi có claim role/status).
+     */
+    public JwtPayload parseToken(String token) {
+        Claims claims = parseClaims(token);
+
+        String role = claims.get(CLAIM_ROLE, String.class);
+        String status = claims.get(CLAIM_STATUS, String.class);
+
+        if (role == null || status == null) {
+            throw new JwtException("Token thiếu claim role/status");
+        }
+
+        try {
+            return new JwtPayload(
+                    UUID.fromString(claims.getSubject()),
+                    claims.get(CLAIM_USERNAME, String.class),
+                    UserRole.valueOf(role),
+                    UserStatus.valueOf(status)
+            );
+        } catch (IllegalArgumentException ex) {
+            throw new JwtException("Claim trong token không hợp lệ", ex);
+        }
     }
 
     public UUID getUserIdFromToken(String token) {
@@ -46,7 +88,7 @@ public class JwtTokenProvider {
 
     public String getUsernameFromToken(String token) {
         Claims claims = parseClaims(token);
-        return claims.get("username", String.class);
+        return claims.get(CLAIM_USERNAME, String.class);
     }
 
     public boolean validateToken(String token) {
@@ -64,5 +106,15 @@ public class JwtTokenProvider {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    @PostConstruct
+    void validateSecret() {
+        if (jwtSecret == null
+                || jwtSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                    "app.jwt.secret (biến môi trường JWT_SECRET) phải dài ít nhất 32 byte"
+                            + " (256 bit) cho thuật toán HS256");
+        }
     }
 }

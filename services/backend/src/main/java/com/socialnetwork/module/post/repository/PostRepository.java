@@ -8,9 +8,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,6 +30,16 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             Pageable pageable
     );
 
+    /**
+     * Bài viết của một tác giả, chỉ gồm các mức visibility được phép xem.
+     */
+    Page<Post> findByAuthorIdAndStatusAndVisibilityInOrderByCreatedAtDesc(
+            UUID authorId,
+            PostStatus status,
+            Collection<PostVisibility> visibilities,
+            Pageable pageable
+    );
+
     Page<Post> findByStatusAndVisibilityOrderByCreatedAtDesc(
             PostStatus status,
             PostVisibility visibility,
@@ -39,19 +51,6 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             PostStatus status,
             Pageable pageable
     );
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-        SELECT p
-        FROM Post p
-        WHERE p.id = :postId
-          AND p.status = :status
-    """)
-    Optional<Post> findByIdAndStatusForUpdate(
-            @Param("postId") UUID postId,
-            @Param("status") PostStatus status
-    );
-
 
     @Query("""
     SELECT p
@@ -71,5 +70,40 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             @Param("privateVisibility") PostVisibility privateVisibility,
             Pageable pageable
     );
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Post p
+               SET p.commentCount = p.commentCount + 1
+             WHERE p.id = :postId
+               AND p.status = :status
+            """)
+    int incrementCommentCount(
+            @Param("postId") UUID postId,
+            @Param("status") PostStatus status
+    );
+
+    /** Giảm bộ đếm nguyên tử, không bao giờ xuống dưới 0. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Post p
+               SET p.commentCount = p.commentCount - 1
+             WHERE p.id = :postId
+               AND p.commentCount > 0
+            """)
+    int decrementCommentCount(@Param("postId") UUID postId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Post p SET p.reactionCount = p.reactionCount + 1 WHERE p.id = :postId")
+    int incrementReactionCount(@Param("postId") UUID postId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Post p
+               SET p.reactionCount = p.reactionCount - 1
+             WHERE p.id = :postId
+               AND p.reactionCount > 0
+            """)
+    int decrementReactionCount(@Param("postId") UUID postId);
 
 }

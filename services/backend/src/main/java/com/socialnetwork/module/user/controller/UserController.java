@@ -37,7 +37,7 @@ public class UserController {
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         // Lấy UUID từ Principal thay vì truyền cả Entity User
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         UserResponse response = userService.getCurrentUserProfile(currentUserId);
 
@@ -68,7 +68,7 @@ public class UserController {
         }
 
         UUID currentUserId =
-                userDetails.getUser().getId();
+                userDetails.getUserId();
 
         Page<UserSearchResponse> response =
                 userService.searchUsers(
@@ -94,7 +94,7 @@ public class UserController {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
 
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         UserResponse response =
                 userService.updateProfile(

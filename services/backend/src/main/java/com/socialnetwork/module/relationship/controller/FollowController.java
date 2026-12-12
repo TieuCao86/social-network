@@ -34,7 +34,7 @@ public class FollowController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         FollowResponse response =
                 followService.follow(
@@ -62,7 +62,7 @@ public class FollowController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         followService.unfollow(
                 currentUserId,
@@ -88,7 +88,7 @@ public class FollowController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         boolean following =
                 followService.isFollowing(
@@ -113,7 +113,7 @@ public class FollowController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Pageable pageable
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         Page<FollowResponse> response =
                 followService.getFollowing(
@@ -138,7 +138,7 @@ public class FollowController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             Pageable pageable
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         Page<FollowResponse> response =
                 followService.getFollowers(
@@ -162,7 +162,7 @@ public class FollowController {
     public ApiResponse<Long> countFollowing(
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         long count =
                 followService.countFollowing(currentUserId);
@@ -183,7 +183,7 @@ public class FollowController {
     public ApiResponse<Long> countFollowers(
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        UUID currentUserId = userDetails.getUser().getId();
+        UUID currentUserId = userDetails.getUserId();
 
         long count =
                 followService.countFollowers(currentUserId);
