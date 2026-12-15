@@ -1,8 +1,7 @@
 package com.socialnetwork.common.security;
 
-import com.socialnetwork.module.user.entity.User;
-import com.socialnetwork.module.user.entity.UserRole;
-import com.socialnetwork.module.user.entity.UserStatus;
+import com.socialnetwork.module.user.api.UserRole;
+import com.socialnetwork.module.user.api.UserStatus;
 import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -35,14 +34,6 @@ public class CustomUserDetails implements UserDetails {
         this.status = status;
     }
 
-    public CustomUserDetails(User user) {
-        this(
-                user.getId(),
-                user.getUsername(),
-                user.getRole(),
-                user.getStatus()
-        );
-    }
 
     public static CustomUserDetails from(JwtPayload payload) {
         return new CustomUserDetails(

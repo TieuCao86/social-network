@@ -17,10 +17,25 @@ spring:
     properties:
       hibernate:
         format_sql: true
+        # Tạo các schema (identity, content, ...) khai báo ở @Table(schema = ...)
+        hbm2ddl:
+          create_namespaces: true
 
   # Tắt Flyway khi test để H2 tự tạo schema bằng JPA DDL
   flyway:
     enabled: false
+
+  # Spring Modulith: H2 không chạy Flyway, để Modulith tự tạo bảng event_publication
+  # (khai báo cả hai cách viết tên property mà tài liệu Modulith 1.2 dùng)
+  modulith:
+    republish-outstanding-events-on-restart: false
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: true
+      jdbc-schema-initialization:
+        enabled: true
+      republish-outstanding-events-on-restart: false
 
 # Ghi đè cấu hình JWT với secret cứng (Tránh lỗi không tìm thấy ${JWT_SECRET})
 app:

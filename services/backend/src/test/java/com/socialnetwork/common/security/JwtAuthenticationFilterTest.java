@@ -1,7 +1,7 @@
 package com.socialnetwork.common.security;
 
-import com.socialnetwork.module.user.entity.UserRole;
-import com.socialnetwork.module.user.entity.UserStatus;
+import com.socialnetwork.module.user.api.UserRole;
+import com.socialnetwork.module.user.api.UserStatus;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
