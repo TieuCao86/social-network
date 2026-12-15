@@ -16,6 +16,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.util.UUID;
+
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
@@ -26,8 +28,10 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
 
+    private final RefreshTokenService refreshTokenService;
+
     @Override
-    public AuthResult login(LoginRequest request) {
+    public AuthResult login(LoginRequest request, String clientType) {
 
         UserCredentials user = userQueryApi
                 .findCredentialsByLogin(request.getPhoneOrEmail())
@@ -53,16 +57,17 @@ public class AuthServiceImpl implements AuthService {
         }
 
         String accessToken = jwtTokenProvider.generateToken(
-                user.userId(),
-                user.username(),
-                user.role(),
-                user.status()
-        );
+                user.userId(), user.username(), user.role(), user.status());
+
+        var refresh = refreshTokenService.issueNewFamily(
+                user.userId(), normalizeClientType(clientType));
 
         return AuthResult.builder()
                 .userId(user.userId())
                 .username(user.username())
                 .accessToken(accessToken)
+                .refreshToken(refresh.raw())
+                .refreshExpiresAt(refresh.expiresAt())
                 .build();
     }
 
@@ -70,5 +75,33 @@ public class AuthServiceImpl implements AuthService {
     public UserResponse register(UserCreateRequest request) {
 
         return userAccountApi.register(request);
+    }
+
+    @Override
+    public void logout(String rawRefreshToken) {
+        refreshTokenService.revoke(rawRefreshToken);
+    }
+
+    @Override
+    public void logoutAll(UUID userId) {
+        refreshTokenService.revokeAllForUser(userId);
+    }
+
+    /** Chỉ nhận WEB hoặc MOBILE; giá trị lạ coi như WEB (khớp CHECK constraint trong V13). */
+    private static String normalizeClientType(String clientType) {
+        return "MOBILE".equalsIgnoreCase(clientType) ? "MOBILE" : "WEB";
+    }
+
+    @Override
+    public AuthResult refresh(String raw) {
+        var rotation = refreshTokenService.rotate(raw);
+        UserCredentials u = rotation.user();
+        String access = jwtTokenProvider.generateToken(u.userId(), u.username(), u.role(), u.status());
+        return AuthResult.builder()
+                .userId(u.userId()).username(u.username())
+                .accessToken(access)
+                .refreshToken(rotation.refreshToken().raw())
+                .refreshExpiresAt(rotation.refreshToken().expiresAt())
+                .build();
     }
 }

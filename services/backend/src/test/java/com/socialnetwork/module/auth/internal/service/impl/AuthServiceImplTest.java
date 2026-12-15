@@ -21,6 +21,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,6 +43,9 @@ class AuthServiceImplTest {
 
     @Mock
     private JwtTokenProvider jwtTokenProvider;
+
+    @Mock
+    private RefreshTokenService refreshTokenService;
 
     @InjectMocks
     private AuthServiceImpl authService;
@@ -87,7 +92,9 @@ class AuthServiceImplTest {
                 activeUser.getStatus()
         )).thenReturn("mock-jwt-token");
 
-        AuthResult result = authService.login(request);
+        stubRefreshToken();
+
+        AuthResult result = authService.login(request, "WEB");
 
         assertNotNull(result);
 
@@ -105,6 +112,9 @@ class AuthServiceImplTest {
                 "mock-jwt-token",
                 result.getAccessToken()
         );
+
+        assertEquals("mock-refresh-token", result.getRefreshToken());
+        assertNotNull(result.getRefreshExpiresAt());
 
         verify(userQueryApi).findCredentialsByLogin("existing@example.com");
 
@@ -148,7 +158,9 @@ class AuthServiceImplTest {
                 activeUser.getStatus()
         )).thenReturn("mock-jwt-token");
 
-        AuthResult result = authService.login(request);
+        stubRefreshToken();
+
+        AuthResult result = authService.login(request, "WEB");
 
         assertNotNull(result);
 
@@ -161,6 +173,11 @@ class AuthServiceImplTest {
                 "existing_user",
                 result.getUsername()
         );
+
+        assertEquals("mock-refresh-token", result.getRefreshToken());
+        assertNotNull(result.getRefreshExpiresAt());
+
+        verify(refreshTokenService).issueNewFamily(activeUser.getId(), "WEB");
 
         assertEquals(
                 "mock-jwt-token",
@@ -187,7 +204,7 @@ class AuthServiceImplTest {
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
-                () -> authService.login(request)
+                () -> authService.login(request, "WEB")
         );
 
         assertEquals(
@@ -223,7 +240,7 @@ class AuthServiceImplTest {
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
-                () -> authService.login(request)
+                () -> authService.login(request, "WEB")
         );
 
         assertEquals(
@@ -270,7 +287,7 @@ class AuthServiceImplTest {
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
-                () -> authService.login(request)
+                () -> authService.login(request, "WEB")
         );
 
         assertEquals(
@@ -339,5 +356,15 @@ class AuthServiceImplTest {
                 user.getRole(),
                 user.getStatus()
         );
+    }
+
+    private void stubRefreshToken() {
+        when(refreshTokenService.issueNewFamily(any(UUID.class), eq("WEB")))
+                .thenReturn(
+                        new RefreshTokenService.IssuedToken(
+                                "mock-refresh-token",
+                                Instant.now().plus(Duration.ofDays(7))
+                        )
+                );
     }
 }

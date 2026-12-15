@@ -1,3 +1,4 @@
+
 package com.socialnetwork.module.auth.internal.dto.response;
 
 import lombok.*;
@@ -16,4 +17,6 @@ public class LoginResponse {
     private String username;
 
     private String accessToken;
+
+    private String refreshToken;
 }

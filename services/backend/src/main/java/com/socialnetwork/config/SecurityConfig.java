@@ -55,6 +55,8 @@ public class SecurityConfig {
                         // Cho phép toàn bộ preflight request OPTIONS đi qua
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
+                        .requestMatchers(HttpMethod.POST, "/api/auth/logout-all").authenticated()
+
                         // 1. PUBLIC ENDPOINTS
                         .requestMatchers(
                                 "/api/health",

@@ -208,12 +208,20 @@ public class CommentServiceImpl implements CommentService {
     // ============================================================
 
     @Override
-    public Page<CommentResponse> getComments(UUID currentUserId, UUID postId, Pageable pageable) {
+    public Page<CommentResponse> getComments(
+            UUID currentUserId,
+            UUID postId,
+            Pageable pageable
+    ) {
         postQueryApi.requireViewablePost(currentUserId, postId);
 
         return toResponsePage(
-                commentRepository.findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
-                        postId, CommentStatus.ACTIVE, pageable)
+                commentRepository.findVisibleRootComments(
+                        postId,
+                        CommentStatus.ACTIVE,
+                        CommentStatus.DELETED,
+                        pageable
+                )
         );
     }
 
@@ -280,17 +288,28 @@ public class CommentServiceImpl implements CommentService {
                 .map(Comment::getId)
                 .toList();
 
+        // Chỉ lấy thông tin user của comment ACTIVE.
         List<UUID> userIds = comments.stream()
+                .filter(comment -> comment.getStatus() == CommentStatus.ACTIVE)
                 .map(Comment::getUserId)
                 .distinct()
                 .toList();
 
-        Map<UUID, UserSummary> userMap = userQueryApi.findSummaries(userIds);
+        Map<UUID, UserSummary> userMap = userIds.isEmpty()
+                ? Map.of()
+                : userQueryApi.findSummaries(userIds);
 
-        // Query đã sắp xếp theo (commentId, sortOrder) nên mỗi nhóm giữ đúng thứ tự media
+        // Chỉ lấy media của comment ACTIVE.
+        List<UUID> activeCommentIds = comments.stream()
+                .filter(comment -> comment.getStatus() == CommentStatus.ACTIVE)
+                .map(Comment::getId)
+                .toList();
+
         Map<UUID, List<CommentMediaResponse>> mediaMap =
-                commentMediaRepository
-                        .findByCommentIdInOrderByCommentIdAscSortOrderAsc(commentIds)
+                activeCommentIds.isEmpty()
+                        ? Map.of()
+                        : commentMediaRepository
+                        .findByCommentIdInOrderByCommentIdAscSortOrderAsc(activeCommentIds)
                         .stream()
                         .collect(Collectors.groupingBy(
                                 CommentMedia::getCommentId,
@@ -300,6 +319,7 @@ public class CommentServiceImpl implements CommentService {
                                 )
                         ));
 
+        // Đếm reply ACTIVE.
         Map<UUID, Long> replyCountMap =
                 commentRepository
                         .countRepliesByParentIds(commentIds, CommentStatus.ACTIVE)
@@ -311,25 +331,37 @@ public class CommentServiceImpl implements CommentService {
 
         return comments.stream()
                 .map(comment -> {
-                    UserSummary user = userMap.get(comment.getUserId());
-                    if (user == null) {
-                        throw new BusinessException(ErrorCode.USER_NOT_FOUND);
-                    }
 
                     CommentResponse response = commentMapper.toResponse(comment);
 
-                    response.setAuthor(
-                            CommentAuthorResponse.builder()
-                                    .userId(user.userId())
-                                    .username(user.username())
-                                    .fullName(user.fullName())
-                                    .avatarFileId(user.avatarFileId())
-                                    .build()
-                    );
+                    // Comment cha đã bị xóa.
+                    if (comment.getStatus() == CommentStatus.DELETED) {
 
-                    response.setMediaList(
-                            mediaMap.getOrDefault(comment.getId(), List.of())
-                    );
+                        response.setContent("Bình luận này đã bị xóa");
+                        response.setAuthor(null);
+                        response.setMediaList(List.of());
+
+                    } else {
+
+                        UserSummary user = userMap.get(comment.getUserId());
+
+                        if (user == null) {
+                            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+                        }
+
+                        response.setAuthor(
+                                CommentAuthorResponse.builder()
+                                        .userId(user.userId())
+                                        .username(user.username())
+                                        .fullName(user.fullName())
+                                        .avatarFileId(user.avatarFileId())
+                                        .build()
+                        );
+
+                        response.setMediaList(
+                                mediaMap.getOrDefault(comment.getId(), List.of())
+                        );
+                    }
 
                     response.setReplyCount(
                             replyCountMap.getOrDefault(comment.getId(), 0L)

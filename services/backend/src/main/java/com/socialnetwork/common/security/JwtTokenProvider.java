@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Date;
 import java.util.UUID;
 
@@ -116,5 +117,9 @@ public class JwtTokenProvider {
                     "app.jwt.secret (biến môi trường JWT_SECRET) phải dài ít nhất 32 byte"
                             + " (256 bit) cho thuật toán HS256");
         }
+    }
+
+    public Duration getAccessTokenTtl() {
+        return Duration.ofMillis(jwtExpirationMs);
     }
 }

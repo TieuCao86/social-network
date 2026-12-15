@@ -110,4 +110,33 @@ public interface CommentRepository
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM Comment c WHERE c.id IN :ids")
     int deleteAllByIdIn(@Param("ids") Collection<UUID> ids);
+
+    // Comment gốc:
+    // - ACTIVE: luôn hiển thị.
+    // - DELETED: chỉ hiển thị nếu vẫn còn reply ACTIVE.
+    @Query("""
+        SELECT c
+          FROM Comment c
+         WHERE c.postId = :postId
+           AND c.parentId IS NULL
+           AND (
+                c.status = :activeStatus
+                OR (
+                    c.status = :deletedStatus
+                    AND EXISTS (
+                        SELECT r.id
+                          FROM Comment r
+                         WHERE r.parentId = c.id
+                           AND r.status = :activeStatus
+                    )
+                )
+           )
+         ORDER BY c.createdAt ASC
+        """)
+    Page<Comment> findVisibleRootComments(
+            @Param("postId") UUID postId,
+            @Param("activeStatus") CommentStatus activeStatus,
+            @Param("deletedStatus") CommentStatus deletedStatus,
+            Pageable pageable
+    );
 }

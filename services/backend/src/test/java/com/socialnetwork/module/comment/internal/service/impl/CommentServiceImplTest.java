@@ -598,13 +598,12 @@ class CommentServiceImplTest {
                             1
                     );
 
-            when(commentRepository
-                    .findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
-                            postId,
-                            CommentStatus.ACTIVE,
-                            pageable
-                    ))
-                    .thenReturn(page);
+            when(commentRepository.findVisibleRootComments(
+                    any(UUID.class),
+                    eq(CommentStatus.ACTIVE),
+                    eq(CommentStatus.DELETED),
+                    any(Pageable.class)
+            )).thenReturn(page);
 
             when(commentMapper.toResponse(sampleComment))
                     .thenReturn(sampleResponse);
@@ -624,9 +623,10 @@ class CommentServiceImplTest {
             );
 
             verify(commentRepository)
-                    .findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
+                    .findVisibleRootComments(
                             postId,
                             CommentStatus.ACTIVE,
+                            CommentStatus.DELETED,
                             pageable
                     );
         }
@@ -642,9 +642,10 @@ class CommentServiceImplTest {
                             0
                     );
 
-            when(commentRepository.findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
+            when(commentRepository.findVisibleRootComments(
                     postId,
                     CommentStatus.ACTIVE,
+                    CommentStatus.DELETED,
                     pageable
             )).thenReturn(page);
 
@@ -981,13 +982,12 @@ class CommentServiceImplTest {
         @DisplayName("getComments - Truyền đúng viewer và postId cho policy")
         void getComments_PassesViewerAndPostToPolicy() {
 
-            when(commentRepository
-                    .findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
-                            postId,
-                            CommentStatus.ACTIVE,
-                            pageable
-                    ))
-                    .thenReturn(Page.empty(pageable));
+            when(commentRepository.findVisibleRootComments(
+                    postId,
+                    CommentStatus.ACTIVE,
+                    CommentStatus.DELETED,
+                    pageable
+            )).thenReturn(Page.empty(pageable));
 
             commentService.getComments(otherUserId, postId, pageable);
 
@@ -1113,10 +1113,12 @@ class CommentServiceImplTest {
                 Comment c2 = commentBy(secondUserId, "hai");
                 Comment c3 = commentBy(currentUserId, "ba");
 
-                when(commentRepository
-                        .findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
-                                postId, CommentStatus.ACTIVE, pageable))
-                        .thenReturn(new PageImpl<>(List.of(c1, c2, c3), pageable, 3));
+                when(commentRepository.findVisibleRootComments(
+                        postId,
+                        CommentStatus.ACTIVE,
+                        CommentStatus.DELETED,
+                        pageable
+                )).thenReturn(new PageImpl<>(List.of(c1, c2, c3), pageable, 3));
 
                 when(commentMapper.toResponse(any(Comment.class)))
                         .thenAnswer(inv -> {
@@ -1215,10 +1217,12 @@ class CommentServiceImplTest {
 
                 Comment orphan = commentBy(UUID.randomUUID(), "mồ côi");
 
-                when(commentRepository
-                        .findByPostIdAndParentIdIsNullAndStatusOrderByCreatedAtAsc(
-                                postId, CommentStatus.ACTIVE, pageable))
-                        .thenReturn(new PageImpl<>(List.of(orphan), pageable, 1));
+                when(commentRepository.findVisibleRootComments(
+                        postId,
+                        CommentStatus.ACTIVE,
+                        CommentStatus.DELETED,
+                        pageable
+                )).thenReturn(new PageImpl<>(List.of(orphan), pageable, 1));
 
                 when(userQueryApi.findSummaries(any())).thenReturn(Map.of());
 

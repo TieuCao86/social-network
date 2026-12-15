@@ -13,6 +13,9 @@ public interface UserQueryApi {
     /** Tìm theo email hoặc số điện thoại (dùng cho đăng nhập). */
     Optional<UserCredentials> findCredentialsByLogin(String emailOrPhone);
 
+    /** Tìm theo id (dùng khi làm mới token, để đọc lại role/status hiện tại). */
+    Optional<UserCredentials> findCredentialsById(UUID userId);
+
     Optional<UserSummary> findSummary(UUID userId);
 
     /**

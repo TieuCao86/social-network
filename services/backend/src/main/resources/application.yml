@@ -19,7 +19,9 @@ logging:
 app:
     jwt:
         secret: ${JWT_SECRET}
-        expiration-ms: 86400000
+        expiration-ms: 900000              # 15 phút
+        refresh-expiration-days-web: 7
+        refresh-expiration-days-mobile: 30
     cookie:
         secure: true        # an toàn mặc định (prod); dev/test ghi đè thành false
         same-site: Lax

@@ -76,4 +76,20 @@ public class UserQueryApiImpl implements UserQueryApi {
         }
         return result;
     }
+
+    @Override
+    public Optional<UserCredentials> findCredentialsById(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        return userRepository
+                .findById(userId)
+                .map(user -> new UserCredentials(
+                        user.getId(),
+                        user.getUsername(),
+                        user.getPasswordHash(),
+                        user.getRole(),
+                        user.getStatus()
+                ));
+    }
 }
