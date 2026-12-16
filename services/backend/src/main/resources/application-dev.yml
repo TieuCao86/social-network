@@ -65,3 +65,7 @@ app:
   cookie:
     secure: false
     same-site: Lax
+  otp:
+    secret: ${OTP_SECRET:${local.otp.secret}}
+  mail:
+    enabled: false

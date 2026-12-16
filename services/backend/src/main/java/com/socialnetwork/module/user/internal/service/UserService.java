@@ -32,4 +32,6 @@ public interface UserService {
      * để các module khác dọn dữ liệu của mình.
      */
     void deleteAccount(UUID userId);
+
+    void resetPassword(UUID userId, String rawNewPassword);
 }

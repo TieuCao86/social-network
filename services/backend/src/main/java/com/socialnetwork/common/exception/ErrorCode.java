@@ -116,6 +116,12 @@ public enum ErrorCode {
             HttpStatus.BAD_REQUEST
     ),
 
+    PASSWORD_RESET_OTP_INVALID(
+            "PASSWORD_005",
+            "Mã OTP không hợp lệ hoặc đã hết hạn.",
+            HttpStatus.BAD_REQUEST
+    ),
+
     // =======================================================
     // 4. User (USER_xxx)
     // =======================================================

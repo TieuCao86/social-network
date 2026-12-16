@@ -5,6 +5,7 @@ import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.module.user.api.event.UserDeleted;
 import com.socialnetwork.module.user.api.RelationshipStatusLookup;
 import com.socialnetwork.module.user.api.dto.UserCreateRequest;
+import com.socialnetwork.module.user.api.event.UserPasswordChanged;
 import com.socialnetwork.module.user.internal.dto.request.UserProfileUpdateRequest;
 import com.socialnetwork.module.user.api.dto.UserResponse;
 import com.socialnetwork.module.user.internal.dto.response.UserSearchResponse;
@@ -231,5 +232,17 @@ public class UserServiceImpl implements UserService {
         userRepository.delete(user);
 
         eventPublisher.publishEvent(new UserDeleted(userId, Instant.now()));
+    }
+
+    @Override
+    @Transactional
+    public void resetPassword(UUID userId, String rawNewPassword) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        user.setPasswordHash(passwordEncoder.encode(rawNewPassword));
+        userRepository.save(user);
+
+        eventPublisher.publishEvent(new UserPasswordChanged(userId, Instant.now()));
     }
 }
