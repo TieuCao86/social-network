@@ -64,4 +64,15 @@ export const queryKeys = {
     byComment: (commentId: string) =>
       [...queryKeys.reactions.all, "comment", commentId] as const,
   },
+
+  profiles: {
+    all: ["profiles"] as const,
+    me: () => [...queryKeys.profiles.all, "me"] as const,
+    detail: (userId: string) =>
+      [...queryKeys.profiles.all, "detail", userId] as const,
+  },
+  
+  search: {
+    users: (q: string) => ["search", "users", q] as const,
+  },
 };

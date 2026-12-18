@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/api-client";
-
-import type { LoginRequest, LoginResponse } from "../types";
+import { unwrap, unwrapVoid } from "../api/unwrap";
+import type { LoginRequest, LoginResponse, RegisterRequest, UserResponse } from "../types";
 
 export const createAuthService = (client: ApiClient) => ({
   login: async (body: LoginRequest): Promise<LoginResponse> => {
@@ -13,11 +13,12 @@ export const createAuthService = (client: ApiClient) => ({
     return res.data;
   },
 
-  logout: async (): Promise<void> => {
-    const res = await client.post<null>("/api/auth/logout");
+  register: (body: RegisterRequest) =>
+    unwrap(client.post<UserResponse>("/api/auth/register", body), "Đăng ký thất bại"),
 
-    if (!res.success) {
-      throw new Error(res.message || "Đăng xuất thất bại");
-    }
-  },
+  logout: (refreshToken?: string) =>
+    unwrapVoid(
+      client.post<null>("/api/auth/logout", refreshToken ? { refreshToken } : undefined),
+      "Đăng xuất thất bại",
+    ),
 });

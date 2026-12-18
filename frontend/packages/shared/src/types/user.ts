@@ -1,4 +1,4 @@
-export type UserStatus = "ACTIVE" | "INACTIVE" | "BLOCKED";
+export type UserStatus = "ACTIVE" | "INACTIVE" | "BANNED";
 
 export type UserRole = "USER" | "MODERATOR" | "ADMIN";
 

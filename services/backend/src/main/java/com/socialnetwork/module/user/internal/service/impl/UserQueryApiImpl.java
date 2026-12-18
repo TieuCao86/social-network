@@ -1,6 +1,7 @@
 package com.socialnetwork.module.user.internal.service.impl;
 
 import com.socialnetwork.module.user.api.UserCredentials;
+import com.socialnetwork.module.user.api.UserProfileView;
 import com.socialnetwork.module.user.api.UserQueryApi;
 import com.socialnetwork.module.user.api.UserSummary;
 import com.socialnetwork.module.user.internal.entity.User;
@@ -91,5 +92,27 @@ public class UserQueryApiImpl implements UserQueryApi {
                         user.getRole(),
                         user.getStatus()
                 ));
+    }
+
+    @Override
+    public Optional<UserProfileView> findProfile(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        return userRepository.findById(userId).map(user -> {
+            UserProfile p = userProfileRepository.findById(userId).orElse(null);
+            return new UserProfileView(
+                    user.getId(),
+                    user.getUsername(),
+                    user.getStatus(),
+                    p == null ? null : p.getFullName(),
+                    p == null ? null : p.getAvatarFileId(),
+                    p == null ? null : p.getCoverFileId(),
+                    p == null ? null : p.getBio(),
+                    p == null ? null : p.getWebsite(),
+                    p == null ? null : p.getLocation(),
+                    p == null ? null : p.getBirthDate()
+            );
+        });
     }
 }

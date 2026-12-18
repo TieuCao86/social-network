@@ -20,4 +20,6 @@ public interface GraphQueryApi {
 
     /** Quan hệ đầy đủ nhìn từ phía currentUser (bạn bè, lời mời, chặn, follow). */
     RelationshipStatus getRelationshipStatus(UUID currentUserId, UUID targetUserId);
+
+    SocialStats getSocialStats(UUID userId);
 }

@@ -5,6 +5,7 @@ import com.socialnetwork.module.post.api.PostQueryApi;
 import com.socialnetwork.module.post.api.PostRef;
 import com.socialnetwork.module.post.internal.entity.Post;
 import com.socialnetwork.module.post.internal.entity.enums.PostStatus;
+import com.socialnetwork.module.post.internal.entity.enums.PostVisibility;
 import com.socialnetwork.module.post.internal.policy.PostAccessPolicy;
 import com.socialnetwork.module.post.internal.repository.PostRepository;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -50,5 +52,16 @@ public class PostApiImpl implements PostQueryApi, PostCounterApi {
         if (amount > 0) {
             postRepository.decreaseCommentCount(postId, amount);
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countVisiblePosts(UUID viewerId, UUID authorId) {
+        Set<PostVisibility> levels = postAccessPolicy.visibleLevels(viewerId, authorId);
+        if (levels.isEmpty()) {
+            return 0;   // bị chặn: khỏi hỏi DB, và tránh IN () rỗng
+        }
+        return postRepository.countByAuthorIdAndStatusAndVisibilityIn(
+                authorId, PostStatus.ACTIVE, levels);
     }
 }

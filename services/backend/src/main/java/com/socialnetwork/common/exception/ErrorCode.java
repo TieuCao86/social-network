@@ -116,6 +116,12 @@ public enum ErrorCode {
             HttpStatus.BAD_REQUEST
     ),
 
+    PASSWORD_SAME_AS_OLD(
+            "PASSWORD_004",
+            "Mật khẩu mới phải khác mật khẩu hiện tại.",
+            HttpStatus.BAD_REQUEST
+    ),
+
     PASSWORD_RESET_OTP_INVALID(
             "PASSWORD_005",
             "Mã OTP không hợp lệ hoặc đã hết hạn.",

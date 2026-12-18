@@ -6,9 +6,12 @@ import com.socialnetwork.module.user.api.event.UserDeleted;
 import com.socialnetwork.module.user.api.RelationshipStatusLookup;
 import com.socialnetwork.module.user.api.dto.UserCreateRequest;
 import com.socialnetwork.module.user.api.event.UserPasswordChanged;
+import com.socialnetwork.module.user.internal.dto.request.ChangePasswordRequest;
 import com.socialnetwork.module.user.internal.dto.request.UserProfileUpdateRequest;
 import com.socialnetwork.module.user.api.dto.UserResponse;
+import com.socialnetwork.module.user.internal.dto.request.UserSettingUpdateRequest;
 import com.socialnetwork.module.user.internal.dto.response.UserSearchResponse;
+import com.socialnetwork.module.user.internal.dto.response.UserSettingResponse;
 import com.socialnetwork.module.user.internal.entity.User;
 import com.socialnetwork.module.user.internal.entity.UserProfile;
 import com.socialnetwork.module.user.internal.entity.UserSetting;
@@ -210,7 +213,6 @@ public class UserServiceImpl implements UserService {
         }
 
         profile = userProfileRepository.save(profile);
-        profile.setBirthDate(request.getBirthDate());
 
         return userMapper.toResponse(user, profile);
     }
@@ -244,5 +246,66 @@ public class UserServiceImpl implements UserService {
         userRepository.save(user);
 
         eventPublisher.publishEvent(new UserPasswordChanged(userId, Instant.now()));
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(UUID userId, ChangePasswordRequest request) {
+        // Kiểm tra rẻ trước, chưa cần chạm DB
+        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+            throw new BusinessException(ErrorCode.PASSWORD_CONFIRMATION_FAILED);
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.PASSWORD_INCORRECT);
+        }
+
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.PASSWORD_SAME_AS_OLD);
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+
+        // Module auth nghe event này để thu hồi mọi refresh token (đăng xuất mọi thiết bị)
+        eventPublisher.publishEvent(new UserPasswordChanged(userId, Instant.now()));
+    }
+
+    // ============================================================
+    // SETTINGS
+    // ============================================================
+
+    @Override
+    @Transactional
+    public UserSettingResponse getSettings(UUID userId) {
+        return toSettingResponse(findOrCreateSetting(userId));
+    }
+
+    @Override
+    @Transactional
+    public UserSettingResponse updateSettings(UUID userId, UserSettingUpdateRequest r) {
+        UserSetting s = findOrCreateSetting(userId);
+
+        if (r.privateAccount() != null) s.setPrivateAccount(r.privateAccount());
+        if (r.allowTagging() != null)   s.setAllowTagging(r.allowTagging());
+        if (r.language() != null)       s.setLanguage(r.language());
+        if (r.theme() != null)          s.setTheme(r.theme());
+
+        return toSettingResponse(userSettingRepository.save(s));
+    }
+
+    /** User tạo trước khi có bảng settings sẽ chưa có dòng → tạo mặc định */
+    private UserSetting findOrCreateSetting(UUID userId) {
+        return userSettingRepository.findById(userId)
+                .orElseGet(() -> userSettingRepository.save(
+                        UserSetting.builder().userId(userId).build()));
+    }
+
+    private UserSettingResponse toSettingResponse(UserSetting s) {
+        return new UserSettingResponse(
+                s.isPrivateAccount(), s.isAllowTagging(), s.getLanguage(), s.getTheme());
     }
 }

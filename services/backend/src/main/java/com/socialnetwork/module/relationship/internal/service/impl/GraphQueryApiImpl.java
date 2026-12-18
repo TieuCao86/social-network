@@ -3,7 +3,9 @@ package com.socialnetwork.module.relationship.internal.service.impl;
 import com.socialnetwork.module.relationship.api.FriendshipStatus;
 import com.socialnetwork.module.relationship.api.GraphQueryApi;
 import com.socialnetwork.module.relationship.api.RelationshipStatus;
+import com.socialnetwork.module.relationship.api.SocialStats;
 import com.socialnetwork.module.relationship.internal.entity.Friendship;
+import com.socialnetwork.module.relationship.internal.repository.FollowRepository;
 import com.socialnetwork.module.relationship.internal.repository.FriendshipRepository;
 import com.socialnetwork.module.relationship.internal.service.RelationshipService;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,7 @@ import java.util.UUID;
 public class GraphQueryApiImpl implements GraphQueryApi {
 
     private final FriendshipRepository friendshipRepository;
+    private final FollowRepository followRepository;
     private final RelationshipService relationshipService;
 
     @Override
@@ -42,5 +45,14 @@ public class GraphQueryApiImpl implements GraphQueryApi {
     @Override
     public RelationshipStatus getRelationshipStatus(UUID currentUserId, UUID targetUserId) {
         return relationshipService.getStatus(currentUserId, targetUserId);
+    }
+
+    @Override
+    public SocialStats getSocialStats(UUID userId) {
+        return new SocialStats(
+                friendshipRepository.countFriends(userId),
+                followRepository.countByFollowingId(userId),
+                followRepository.countByFollowerId(userId)
+        );
     }
 }

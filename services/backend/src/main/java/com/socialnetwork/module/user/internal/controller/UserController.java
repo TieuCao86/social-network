@@ -4,12 +4,16 @@ import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.common.response.ApiResponse;
 import com.socialnetwork.common.security.CustomUserDetails;
+import com.socialnetwork.module.user.internal.dto.request.ChangePasswordRequest;
 import com.socialnetwork.module.user.internal.dto.request.UserProfileUpdateRequest;
 import com.socialnetwork.module.user.api.dto.UserResponse;
+import com.socialnetwork.module.user.internal.dto.request.UserSettingUpdateRequest;
 import com.socialnetwork.module.user.internal.dto.response.UserSearchResponse;
+import com.socialnetwork.module.user.internal.dto.response.UserSettingResponse;
 import com.socialnetwork.module.user.internal.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
@@ -128,6 +132,24 @@ public class UserController {
         );
     }
 
+    @Operation(summary = "Đổi mật khẩu của người dùng đang đăng nhập",
+            description = "Cần mật khẩu hiện tại. Thành công thì mọi refresh token bị thu hồi, "
+                    + "client nên đăng nhập lại.")
+    @PutMapping("/me/password")
+    @ResponseStatus(HttpStatus.OK)
+    public ApiResponse<Void> changeMyPassword(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        if (userDetails == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+
+        userService.changePassword(userDetails.getUserId(), request);
+
+        return ApiResponse.success("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.");
+    }
+
     @Operation(summary = "Xoá tài khoản của người dùng đang đăng nhập",
             description = "Xoá user rồi phát event UserDeleted; bài viết, bạn bè, comment, file, "
                     + "thông báo... được các module tự dọn sau khi xoá thành công. "
@@ -140,5 +162,38 @@ public class UserController {
         userService.deleteAccount(userDetails.getUserId());
 
         return ApiResponse.success("Đã xoá tài khoản");
+    }
+
+    @Operation(summary = "Lấy cài đặt của người dùng đang đăng nhập")
+    @GetMapping("/me/settings")
+    @ResponseStatus(HttpStatus.OK)
+    public ApiResponse<UserSettingResponse> getMySettings(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        if (userDetails == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+
+        return ApiResponse.success(
+                "Lấy cài đặt thành công",
+                userService.getSettings(userDetails.getUserId())
+        );
+    }
+
+    @Operation(summary = "Cập nhật cài đặt (chỉ gửi field cần đổi)")
+    @PatchMapping("/me/settings")
+    @ResponseStatus(HttpStatus.OK)
+    public ApiResponse<UserSettingResponse> updateMySettings(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestBody UserSettingUpdateRequest request
+    ) {
+        if (userDetails == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+
+        return ApiResponse.success(
+                "Đã lưu cài đặt",
+                userService.updateSettings(userDetails.getUserId(), request)
+        );
     }
 }

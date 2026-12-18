@@ -1,57 +1,67 @@
 import {
+  attachRefreshInterceptor,
   createApiClient,
   createAxiosApiClient,
   setApiClient,
+  createProfileHooks,
+  createRelationshipHooks,
+  createPostHooks,
+  type ApiResponse,
+  type LoginResponse,
 } from "@social/shared";
 
 import { ACCESS_TOKEN_KEY, session } from "../auth/session";
 import { tokenStorage } from "./tokenStorage";
 
-// 1. Tạo Axios instance
-const axiosClient = createApiClient(
-  process.env.EXPO_PUBLIC_API_URL || "http://localhost:8080",
-);
+export const API_URL = process.env.EXPO_PUBLIC_API_URL || "http://localhost:8080";
 
-// 2. Request interceptor
-axiosClient.interceptors.request.use(
-  async (config) => {
-    config.headers.set("X-Client-Type", "MOBILE");
+const axiosClient = createApiClient(API_URL);
 
-    const token = await tokenStorage.getItem(ACCESS_TOKEN_KEY);
+// Instance riêng cho refresh: tạo bằng createApiClient, KHÔNG gắn interceptor
+const refreshClient = createApiClient(API_URL, {
+  timeout: 15000,
+  headers: { "X-Client-Type": "MOBILE" },
+});
 
-    if (token) {
-      config.headers.set("Authorization", `Bearer ${token}`);
+axiosClient.interceptors.request.use(async (config) => {
+  config.headers.set("X-Client-Type", "MOBILE");
+
+  const token = await tokenStorage.getItem(ACCESS_TOKEN_KEY);
+  if (token) config.headers.set("Authorization", `Bearer ${token}`);
+
+  return config;
+});
+
+// (1) refresh – gắn TRƯỚC
+attachRefreshInterceptor(axiosClient, {
+  refresh: async () => {
+    const refreshToken = await session.getRefreshToken();
+    if (!refreshToken) throw new Error("NO_REFRESH_TOKEN");
+
+    const { data } = await refreshClient.post<ApiResponse<LoginResponse>>(
+      "/api/auth/refresh",
+      { refreshToken },
+    );
+
+    const tokens = data.data;
+    if (!tokens?.accessToken || !tokens.refreshToken) {
+      throw new Error("REFRESH_RESPONSE_INVALID");
     }
 
-    return config;
+    await session.saveTokens(tokens.accessToken, tokens.refreshToken);
   },
-  (error) => Promise.reject(error),
-);
+  onSessionExpired: () => session.signOut(),
+});
 
-// 3. Response interceptor
+// (2) bóc lỗi – gắn SAU
 axiosClient.interceptors.response.use(
-  (response) => response,
-
-  async (error) => {
-    const url: string = error.config?.url ?? "";
-    const isAuthEndpoint =
-      url.includes("/auth/login") || url.includes("/auth/register");
-
-    // Token hết hạn / không hợp lệ: xoá token, xoá cache, về màn Login
-    if (
-      error.response?.status === 401 &&
-      !isAuthEndpoint &&
-      session.getStatus() === "signedIn"
-    ) {
-      await session.signOut();
-    }
-
-    return Promise.reject(error.response?.data || error);
-  },
+  (r) => r,
+  (error) => Promise.reject(error.response?.data || error),
 );
 
-// 4. AxiosInstance → ApiClient
 export const apiClient = createAxiosApiClient(axiosClient);
-
-// 5. Đăng ký cho Shared
 setApiClient(apiClient);
+
+export const profile = createProfileHooks(apiClient);
+export const relationship = createRelationshipHooks(apiClient);
+export const post = createPostHooks(apiClient);
