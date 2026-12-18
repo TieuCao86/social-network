@@ -124,4 +124,10 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
              WHERE p.id = :postId
             """)
     int decreaseCommentCount(@Param("postId") UUID postId, @Param("amount") long amount);
+
+    long countByAuthorIdAndStatusAndVisibilityIn(
+            UUID authorId,
+            PostStatus status,
+            Collection<PostVisibility> visibilities
+    );
 }

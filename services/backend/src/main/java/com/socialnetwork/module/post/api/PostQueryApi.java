@@ -14,4 +14,12 @@ public interface PostQueryApi {
      * @param viewerId id người xem, null nếu chưa đăng nhập
      */
     PostRef requireViewablePost(UUID viewerId, UUID postId);
+
+    /**
+     * Số bài ACTIVE của authorId mà viewerId được phép xem
+     * (cùng quy tắc với PostAccessPolicy.visibleLevels).
+     *
+     * @param viewerId null nếu chưa đăng nhập
+     */
+    long countVisiblePosts(UUID viewerId, UUID authorId);
 }

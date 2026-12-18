@@ -1,14 +1,15 @@
 import { Feather } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import type { ComponentProps } from "react";
+import type { ColorValue } from "react-native";
 
 type IconName = ComponentProps<typeof Feather>["name"];
 
 const ACTIVE = "#0d9488";
-const INACTIVE = "#94a3b8";
+const INACTIVE = "#65676b";
 
 function tabIcon(name: IconName) {
-  return ({ color, size }: { color: string; size: number }) => (
+  return ({ color, size }: { color: ColorValue; size: number }) => (
     <Feather name={name} color={color} size={size} />
   );
 }
@@ -19,25 +20,17 @@ export default function TabsLayout() {
       screenOptions={{
         tabBarActiveTintColor: ACTIVE,
         tabBarInactiveTintColor: INACTIVE,
-        headerTitleStyle: { fontWeight: "700", color: "#0f766e" },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
+        headerTitleStyle: { fontWeight: "800", fontSize: 22, color: "#050505" },
+        headerTitleAlign: "left",
+        headerShadowVisible: false,
       }}
     >
-      <Tabs.Screen
-        name="feed"
-        options={{ title: "Bảng tin", tabBarIcon: tabIcon("home") }}
-      />
-      <Tabs.Screen
-        name="search"
-        options={{ title: "Tìm kiếm", tabBarIcon: tabIcon("search") }}
-      />
-      <Tabs.Screen
-        name="notifications"
-        options={{ title: "Thông báo", tabBarIcon: tabIcon("bell") }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{ title: "Cá nhân", tabBarIcon: tabIcon("user") }}
-      />
+      <Tabs.Screen name="feed" options={{ title: "Trang chủ", headerShown: false, tabBarIcon: tabIcon("home") }} />
+      <Tabs.Screen name="watch" options={{ title: "Phim", tabBarIcon: tabIcon("film") }} />
+      <Tabs.Screen name="groups" options={{ title: "Nhóm", tabBarIcon: tabIcon("users") }} />
+      <Tabs.Screen name="notifications" options={{ title: "Thông báo", tabBarIcon: tabIcon("bell") }} />
+      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarIcon: tabIcon("menu") }} />
     </Tabs>
   );
 }

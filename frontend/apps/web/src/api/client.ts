@@ -1,4 +1,5 @@
 import {
+  attachRefreshInterceptor,
   createApiClient,
   createAxiosApiClient,
   setApiClient,
@@ -6,57 +7,45 @@ import {
   createPostHooks,
   createCommentHooks,
   createRelationshipHooks,
+  createProfileHooks,
 } from "@social/shared";
 
-const axiosClient = createApiClient(
-  import.meta.env.VITE_API_URL || "http://localhost:8080",
-  {
-    withCredentials: true,
+export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+
+const axiosClient = createApiClient(API_URL, { withCredentials: true });
+
+// Instance riêng cho refresh: tạo cũng bằng createApiClient, KHÔNG gắn interceptor
+const refreshClient = createApiClient(API_URL, {
+  withCredentials: true,
+  headers: { "X-Client-Type": "WEB" },
+});
+
+axiosClient.interceptors.request.use((config) => {
+  config.headers.set("X-Client-Type", "WEB");
+  return config;
+});
+
+// (1) GẮN TRƯỚC: refresh khi 401
+attachRefreshInterceptor(axiosClient, {
+  refresh: () => refreshClient.post("/api/auth/refresh").then(() => undefined),
+  withLock: (fn) =>
+    "locks" in navigator ? navigator.locks.request("auth-refresh", fn) : fn(),
+  onSessionExpired: () => {
+    if (window.location.pathname !== "/login") window.location.href = "/login";
   },
-);
+});
 
-// Request Interceptor
-axiosClient.interceptors.request.use(
-  (config) => {
-    config.headers.set("X-Client-Type", "WEB");
-
-    return config;
-  },
-  (error) => Promise.reject(error),
-);
-
-// Response Interceptor
+// (2) GẮN SAU: bóc body lỗi cho UI (KHÔNG còn tự redirect 401 ở đây)
 axiosClient.interceptors.response.use(
-  (response) => response,
-
-  (error) => {
-    const isAuthEndpoint =
-      error.config?.url?.includes("/auth/login") ||
-      error.config?.url?.includes("/auth/register");
-
-    if (
-      error.response?.status === 401 &&
-      !isAuthEndpoint &&
-      window.location.pathname !== "/login"
-    ) {
-      window.location.href = "/login";
-    }
-
-    return Promise.reject(error.response?.data || error);
-  },
+  (res) => res,
+  (error) => Promise.reject(error.response?.data || error),
 );
 
-// AxiosInstance → ApiClient
 export const apiClient = createAxiosApiClient(axiosClient);
-
-// Đăng ký client cho Shared
 setApiClient(apiClient);
 
-// Auth hooks của Web
 export const auth = createUseAuth(apiClient);
-
 export const post = createPostHooks(apiClient);
-
 export const comment = createCommentHooks(apiClient);
-
 export const relationship = createRelationshipHooks(apiClient);
+export const profile = createProfileHooks(apiClient);

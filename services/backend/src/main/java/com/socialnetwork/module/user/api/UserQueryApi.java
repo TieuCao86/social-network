@@ -23,4 +23,6 @@ public interface UserQueryApi {
      * Id không tồn tại sẽ không có trong map.
      */
     Map<UUID, UserSummary> findSummaries(Collection<UUID> userIds);
+
+    Optional<UserProfileView> findProfile(UUID userId);
 }

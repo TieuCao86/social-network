@@ -5,7 +5,12 @@ import { createAuthService } from "../services/auth.service";
 import { createUserService } from "../services/user.service";
 import { queryKeys } from "../constants/queryKeys";
 
-import type { LoginRequest, LoginResponse, UserResponse } from "../types";
+import type {
+  LoginRequest,
+  LoginResponse,
+  RegisterRequest,
+  UserResponse,
+} from "../types";
 
 const authEnabledKey = ["auth", "enabled"] as const;
 
@@ -43,11 +48,17 @@ export const createUseAuth = (client: ApiClient) => {
     });
   };
 
+  const useRegister = () =>
+    useMutation<UserResponse, Error, RegisterRequest>({
+      mutationFn: (body) => authService.register(body),
+    });
+
+  /** Web: mutate() không cần tham số (cookie). Mobile: mutate(refreshToken). */
   const useLogout = () => {
     const queryClient = useQueryClient();
 
-    return useMutation<void, Error>({
-      mutationFn: () => authService.logout(),
+    return useMutation<void, Error, string | undefined>({
+      mutationFn: (refreshToken) => authService.logout(refreshToken),
 
       onSuccess: async () => {
         queryClient.setQueryData(authEnabledKey, false);
@@ -63,5 +74,5 @@ export const createUseAuth = (client: ApiClient) => {
     });
   };
 
-  return { useMe, useLogin, useLogout };
+  return { useMe, useLogin, useLogout, useRegister };
 };

@@ -57,10 +57,9 @@ export function LoginPage() {
 
       // Mobile nhận JWT từ backend. Lưu token -> session chuyển signedIn
       // -> layout (auth) tự Redirect sang tab Bảng tin.
-      if (!result.accessToken) {
-        throw new Error("Máy chủ không trả về access token.");
-      }
-      await session.signIn(result.accessToken);
+      if (!result.accessToken || !result.refreshToken)
+        throw new Error("Thiếu token");
+      await session.signIn(result.accessToken, result.refreshToken);
     } catch (err: any) {
       showToastOrAlert(
         "Đăng nhập thất bại",

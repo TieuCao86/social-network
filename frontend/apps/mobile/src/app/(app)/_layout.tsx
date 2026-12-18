@@ -2,11 +2,6 @@ import { Redirect, Stack } from "expo-router";
 
 import { useSessionStatus } from "../../auth/session";
 
-/**
- * Nhóm màn cần đăng nhập. Khi token bị xoá (401 hoặc đăng xuất),
- * status = signedOut -> Redirect về /login.
- * Màn chi tiết (bài viết, profile người khác...) đặt cạnh (tabs) trong nhóm này.
- */
 export default function AppLayout() {
   const status = useSessionStatus();
 
@@ -17,6 +12,14 @@ export default function AppLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="search" options={{ headerShown: true, title: "Tìm kiếm" }} />
+      <Stack.Screen name="profile" options={{ headerShown: true, title: "Trang cá nhân" }} />
+      <Stack.Screen name="user/[id]" options={{ headerShown: true, title: "" }} />
+      <Stack.Screen name="edit-profile" options={{ headerShown: true, title: "Sửa hồ sơ" }} />
+      <Stack.Screen
+        name="create-post"
+        options={{ headerShown: true, title: "Tạo bài viết", presentation: "modal" }}
+      />
     </Stack>
   );
 }

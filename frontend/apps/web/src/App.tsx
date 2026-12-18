@@ -4,6 +4,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { HomePage } from "./pages/HomePage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SearchPage } from "./pages/SearchPage";
+import { SettingsPage } from "./pages/SettingsPage"
 
 function App() {
   return (
@@ -22,6 +23,8 @@ function App() {
           path="*"
           element={<Navigate to="/home" replace />}
         />
+
+        <Route path="/settings" element={<SettingsPage />} />
       </Routes>
     </BrowserRouter>
   );
