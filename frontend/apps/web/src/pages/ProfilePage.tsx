@@ -22,21 +22,18 @@ import {
 import {
   getRelationshipText,
   queryKeys,
-  toAbsoluteUrl,
   useInfiniteScroll,
   type RelationshipStatus,
 } from "@social/shared";
 
-import { API_URL, auth, post, profile, relationship } from "../api/client";
+import { auth, post, profile, relationship } from "../api/client";
+import { Avatar } from "../components/ui/Avatar";
 
 import { PostCard } from "../components/post/PostCard";
 import { Navbar } from "../components/ui/Navbar";
 import { ProfileCover } from "../components/profile/ProfileCover";
 import { ChangeImageButton } from "../components/profile/ChangeImageButton";
 import { EditProfileModal } from "../components/profile/EditProfileModal";
-
-const AVATAR_PLACEHOLDER =
-  "https://ui-avatars.com/api/?background=0d9488&color=fff&size=256&name=";
 
 export function ProfilePage() {
   const [activeTab, setActiveTab] = useState("");
@@ -64,7 +61,8 @@ export function ProfilePage() {
   const follow = relationship.useFollow();
   const unfollow = relationship.useUnfollow();
 
-  const relationshipStatus: RelationshipStatus | null = p?.relationshipStatus ?? null;
+  const relationshipStatus: RelationshipStatus | null =
+    p?.relationshipStatus ?? null;
 
   const relationshipBusy =
     sendFriendRequest.isPending ||
@@ -79,7 +77,10 @@ export function ProfilePage() {
   const refreshProfile = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.profiles.all });
 
-  const handleRelationshipAction = (targetUserId: string, status: RelationshipStatus | null) => {
+  const handleRelationshipAction = (
+    targetUserId: string,
+    status: RelationshipStatus | null,
+  ) => {
     const opts = { onSettled: refreshProfile };
 
     const actionMap: Partial<Record<RelationshipStatus, () => void>> = {
@@ -91,7 +92,9 @@ export function ProfilePage() {
       FOLLOWED_BY: () => follow.mutate(targetUserId, opts),
     };
 
-    const run = (status && actionMap[status]) || (() => sendFriendRequest.mutate(targetUserId, opts));
+    const run =
+      (status && actionMap[status]) ||
+      (() => sendFriendRequest.mutate(targetUserId, opts));
     run();
   };
 
@@ -110,14 +113,16 @@ export function ProfilePage() {
     isFetchingNextPage,
   });
 
-  const posts = postsData?.pages.flatMap((page) => page.content) ?? [];
+  const posts = postsData?.pages.flatMap((page) => page.items) ?? [];
 
   // ===== Return sớm: PHẢI đặt sau tất cả hook =====
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-100">
         <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
-        <div className="p-8 text-center text-gray-500">Đang tải trang cá nhân...</div>
+        <div className="p-8 text-center text-gray-500">
+          Đang tải trang cá nhân...
+        </div>
       </div>
     );
   }
@@ -134,8 +139,6 @@ export function ProfilePage() {
   }
 
   const displayName = p.fullName || p.username;
-  const avatarSrc =
-    toAbsoluteUrl(API_URL, p.avatarUrl) ?? AVATAR_PLACEHOLDER + encodeURIComponent(displayName);
 
   return (
     <div className="min-h-screen w-full bg-slate-100 flex flex-col text-gray-800 relative">
@@ -150,8 +153,8 @@ export function ProfilePage() {
           <div className="flex flex-col md:flex-row items-center md:items-end justify-between -mt-16 mb-4">
             <div className="flex flex-col md:flex-row items-center md:items-end space-y-4 md:space-y-0 md:space-x-6">
               <div className="relative">
-                <div className="w-40 h-40 rounded-full border-4 border-white overflow-hidden shadow-lg bg-white">
-                  <img src={avatarSrc} alt={displayName} className="w-full h-full object-cover" />
+                <div className="rounded-full border-4 border-white shadow-lg bg-white">
+                  <Avatar path={p.avatarUrl} name={displayName} size={152} />
                 </div>
                 {p.self && (
                   <div className="absolute bottom-2 right-0">
@@ -161,10 +164,13 @@ export function ProfilePage() {
               </div>
 
               <div className="text-center md:text-left mb-2">
-                <h1 className="text-2xl font-bold text-gray-900">{displayName}</h1>
+                <h1 className="text-2xl font-bold text-gray-900">
+                  {displayName}
+                </h1>
 
                 <p className="text-gray-600 text-sm font-semibold">
-                  {p.friendCount} người bạn · {p.followerCount} người theo dõi · {p.followingCount} đang theo dõi
+                  {p.friendCount} người bạn · {p.followerCount} người theo dõi ·{" "}
+                  {p.followingCount} đang theo dõi
                 </p>
 
                 {p.bio && <p className="text-gray-600 text-sm mt-1">{p.bio}</p>}
@@ -176,7 +182,9 @@ export function ProfilePage() {
               {!p.self ? (
                 <>
                   <button
-                    onClick={() => handleRelationshipAction(p.userId, relationshipStatus)}
+                    onClick={() =>
+                      handleRelationshipAction(p.userId, relationshipStatus)
+                    }
                     disabled={relationshipBusy}
                     className="bg-gray-200 text-gray-800 px-4 py-2 rounded-md font-semibold text-sm hover:bg-gray-300 flex items-center space-x-2 transition disabled:opacity-50"
                   >
@@ -186,7 +194,11 @@ export function ProfilePage() {
 
                   {relationshipStatus === "REQUEST_RECEIVED" && (
                     <button
-                      onClick={() => rejectFriendRequest.mutate(p.userId, { onSettled: refreshProfile })}
+                      onClick={() =>
+                        rejectFriendRequest.mutate(p.userId, {
+                          onSettled: refreshProfile,
+                        })
+                      }
                       disabled={relationshipBusy}
                       className="bg-gray-200 text-gray-800 px-4 py-2 rounded-md font-semibold text-sm hover:bg-gray-300 transition disabled:opacity-50"
                     >
@@ -227,11 +239,21 @@ export function ProfilePage() {
 
           {/* Tabs */}
           <div className="flex space-x-1 border-t border-gray-200 pt-1 overflow-x-auto text-sm">
-            <button className="px-4 py-3 font-semibold text-teal-700 border-b-4 border-teal-600">Tất cả</button>
-            <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">Giới thiệu</button>
-            <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">Bạn bè</button>
-            <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">Ảnh</button>
-            <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">Reels</button>
+            <button className="px-4 py-3 font-semibold text-teal-700 border-b-4 border-teal-600">
+              Tất cả
+            </button>
+            <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">
+              Giới thiệu
+            </button>
+            <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">
+              Bạn bè
+            </button>
+            <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">
+              Ảnh
+            </button>
+            <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">
+              Reels
+            </button>
             <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md flex items-center space-x-1 transition">
               <span>Xem thêm</span>
               <ChevronDown className="w-3 h-3" />
@@ -244,20 +266,30 @@ export function ProfilePage() {
           {/* Left */}
           <div className="w-full md:w-5/12 space-y-4">
             <div className="bg-white p-4 rounded-xl shadow-sm">
-              <h2 className="text-lg font-bold mb-3 text-gray-900">Thông tin cá nhân</h2>
+              <h2 className="text-lg font-bold mb-3 text-gray-900">
+                Thông tin cá nhân
+              </h2>
 
               <ul className="space-y-3 text-sm text-gray-700">
                 {p.location && (
                   <li className="flex items-center space-x-3">
                     <Home className="w-5 h-5 text-gray-500 shrink-0" />
-                    <span>Sống tại <strong className="text-black">{p.location}</strong></span>
+                    <span>
+                      Sống tại{" "}
+                      <strong className="text-black">{p.location}</strong>
+                    </span>
                   </li>
                 )}
 
                 {p.website && (
                   <li className="flex items-center space-x-3">
                     <Globe className="w-5 h-5 text-gray-500 shrink-0" />
-                    <a href={p.website} target="_blank" rel="noreferrer" className="text-teal-700 hover:underline break-all">
+                    <a
+                      href={p.website}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-teal-700 hover:underline break-all"
+                    >
                       {p.website}
                     </a>
                   </li>
@@ -266,7 +298,10 @@ export function ProfilePage() {
                 {p.birthDate && (
                   <li className="flex items-center space-x-3">
                     <Cake className="w-5 h-5 text-gray-500 shrink-0" />
-                    <span>Sinh ngày {new Date(p.birthDate).toLocaleDateString("vi-VN")}</span>
+                    <span>
+                      Sinh ngày{" "}
+                      {new Date(p.birthDate).toLocaleDateString("vi-VN")}
+                    </span>
                   </li>
                 )}
 
@@ -286,7 +321,9 @@ export function ProfilePage() {
             </div>
 
             <div className="bg-white p-4 rounded-xl shadow-sm">
-              <h2 className="text-lg font-bold mb-3 text-gray-900">Công việc</h2>
+              <h2 className="text-lg font-bold mb-3 text-gray-900">
+                Công việc
+              </h2>
               <div className="flex items-center space-x-3 text-sm text-gray-500">
                 <Briefcase className="w-5 h-5 shrink-0" />
                 <span>Chưa có thông tin</span>
@@ -307,7 +344,7 @@ export function ProfilePage() {
             {p.self && (
               <div className="bg-white p-4 rounded-xl shadow-sm">
                 <div className="flex space-x-3 pb-3 border-b border-gray-200">
-                  <img src={avatarSrc} alt="Avatar" className="w-10 h-10 rounded-full object-cover" />
+                  <Avatar path={p.avatarUrl} name={displayName} size={40} />
                   <input
                     type="text"
                     placeholder="Bạn đang nghĩ gì?"
@@ -333,7 +370,9 @@ export function ProfilePage() {
             )}
 
             <div className="bg-white p-4 rounded-xl shadow-sm flex items-center justify-between">
-              <h3 className="font-bold text-base text-gray-900">Bài viết ({p.postCount})</h3>
+              <h3 className="font-bold text-base text-gray-900">
+                Bài viết ({p.postCount})
+              </h3>
 
               <div className="flex space-x-2">
                 <button className="bg-gray-200 text-gray-800 px-3 py-1.5 rounded-lg font-semibold text-xs md:text-sm flex items-center space-x-1.5 hover:bg-gray-300 transition">
@@ -362,7 +401,9 @@ export function ProfilePage() {
                 <div ref={loadMoreRef} />
 
                 {isFetchingNextPage && (
-                  <div className="py-4 text-center">Đang tải thêm bài viết...</div>
+                  <div className="py-4 text-center">
+                    Đang tải thêm bài viết...
+                  </div>
                 )}
               </div>
             )}
@@ -370,7 +411,9 @@ export function ProfilePage() {
         </div>
       </div>
 
-      {editing && <EditProfileModal data={p} onClose={() => setEditing(false)} />}
+      {editing && (
+        <EditProfileModal data={p} onClose={() => setEditing(false)} />
+      )}
     </div>
   );
 }

@@ -2,20 +2,18 @@ package com.socialnetwork.module.post.internal.controller;
 
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
+import com.socialnetwork.common.pagination.CursorPage;
 import com.socialnetwork.common.response.ApiResponse;
 import com.socialnetwork.common.security.CustomUserDetails;
 import com.socialnetwork.module.post.internal.dto.request.PostCreateRequest;
+import com.socialnetwork.module.post.internal.dto.request.PostUpdateRequest;
 import com.socialnetwork.module.post.internal.dto.response.PostResponse;
 import com.socialnetwork.module.post.internal.service.PostService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springdoc.core.annotations.ParameterObject;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -25,17 +23,15 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/posts")
 @RequiredArgsConstructor
-@Tag(
-        name = "Post Domain",
-        description = "APIs quản lý bài viết và media đi kèm"
-)
+@Tag(name = "Post Domain", description = "APIs quản lý bài viết và media đi kèm")
 public class PostController {
 
     private final PostService postService;
 
-    /**
-     * Tạo bài viết mới.
-     */
+    // ============================================================
+    // CREATE
+    // ============================================================
+
     @Operation(summary = "Tạo bài viết mới (kèm media nếu có)")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -43,63 +39,44 @@ public class PostController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody PostCreateRequest request
     ) {
-        if (userDetails == null) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
-        }
-
-        UUID currentUserId =
-                userDetails.getUserId();
-
-        PostResponse response =
-                postService.createPost(
-                        currentUserId,
-                        request
-                );
+        UUID me = requireUserId(userDetails);
 
         return ApiResponse.success(
                 "Tạo bài viết thành công",
-                response
+                postService.createPost(me, request)
         );
     }
 
-    /**
-     * Lấy Feed của user.
-     */
-    @Operation(summary = "Lấy Feed bài viết (có phân trang)")
+    // ============================================================
+    // FEED (cursor)
+    // ============================================================
+
+    @Operation(
+            summary = "Lấy bảng tin (phân trang cursor)",
+            description = "Trang đầu bỏ trống cursor. Trang sau truyền nextCursor của trang trước. "
+                    + "Gồm bài của mình, bạn bè (công khai + bạn bè) và người mình theo dõi (công khai); "
+                    + "loại người bị chặn."
+    )
     @GetMapping("/feed")
     @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Page<PostResponse>> getFeed(
+    public ApiResponse<CursorPage<PostResponse>> getFeed(
             @AuthenticationPrincipal CustomUserDetails userDetails,
-            @ParameterObject
-            @PageableDefault(
-                    size = 10,
-                    sort = "createdAt",
-                    direction = Sort.Direction.DESC
-            )
-            Pageable pageable
+            @Parameter(description = "nextCursor của trang trước; bỏ trống cho trang đầu")
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "10") int size
     ) {
-        if (userDetails == null) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
-        }
-
-        UUID currentUserId =
-                userDetails.getUserId();
-
-        Page<PostResponse> response =
-                postService.getFeed(
-                        currentUserId,
-                        pageable
-                );
+        UUID me = requireUserId(userDetails);
 
         return ApiResponse.success(
                 "Lấy bảng tin thành công",
-                response
+                postService.getFeed(me, cursor, size)
         );
     }
 
-    /**
-     * Lấy chi tiết bài viết.
-     */
+    // ============================================================
+    // DETAIL
+    // ============================================================
+
     @Operation(summary = "Lấy chi tiết bài viết theo ID")
     @GetMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
@@ -107,79 +84,84 @@ public class PostController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID id
     ) {
-        UUID currentUserId =
-                userDetails != null
-                        ? userDetails.getUserId()
-                        : null;
-
-        PostResponse response =
-                postService.getPostById(
-                        id,
-                        currentUserId
-                );
-
-        return ApiResponse.success(response);
+        return ApiResponse.success(
+                postService.getPostById(id, userIdOrNull(userDetails))
+        );
     }
 
-    /**
-     * Lấy danh sách bài viết của một user.
-     */
-    @Operation(
-            summary = "Lấy danh sách bài viết của 1 người dùng (có phân trang)"
-    )
+    // ============================================================
+    // USER POSTS (cursor)
+    // ============================================================
+
+    @Operation(summary = "Lấy bài viết của 1 người dùng (phân trang cursor)")
     @GetMapping("/user/{authorId}")
     @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Page<PostResponse>> getUserPosts(
+    public ApiResponse<CursorPage<PostResponse>> getUserPosts(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID authorId,
-            @ParameterObject
-            @PageableDefault(
-                    size = 10,
-                    sort = "createdAt",
-                    direction = Sort.Direction.DESC
-            )
-            Pageable pageable
+            @Parameter(description = "nextCursor của trang trước; bỏ trống cho trang đầu")
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "10") int size
     ) {
-        UUID currentUserId =
-                userDetails != null
-                        ? userDetails.getUserId()
-                        : null;
-
-        Page<PostResponse> response =
-                postService.getUserPosts(
-                        authorId,
-                        currentUserId,
-                        pageable
-                );
-
-        return ApiResponse.success(response);
+        return ApiResponse.success(
+                postService.getUserPosts(authorId, userIdOrNull(userDetails), cursor, size)
+        );
     }
 
-    /**
-     * Xóa mềm bài viết.
-     */
-    @Operation(summary = "Xóa bài viết (Soft Delete - Dành cho chính chủ)")
+    // ============================================================
+    // UPDATE
+    // ============================================================
+
+    @Operation(
+            summary = "Sửa bài viết (chính chủ)",
+            description = "Gửi đầy đủ nội dung, visibility và danh sách media theo thứ tự mới. "
+                    + "Media không còn trong danh sách sẽ bị gỡ khỏi bài."
+    )
+    @PutMapping("/{id}")
+    @ResponseStatus(HttpStatus.OK)
+    public ApiResponse<PostResponse> updatePost(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable UUID id,
+            @Valid @RequestBody PostUpdateRequest request
+    ) {
+        UUID me = requireUserId(userDetails);
+
+        return ApiResponse.success(
+                "Cập nhật bài viết thành công",
+                postService.updatePost(id, me, request)
+        );
+    }
+
+    // ============================================================
+    // DELETE
+    // ============================================================
+
+    @Operation(summary = "Xóa bài viết (xóa mềm, chính chủ)")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.OK)
     public ApiResponse<Void> deletePost(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID id
     ) {
+        UUID me = requireUserId(userDetails);
+
+        postService.deletePost(id, me);
+
+        return ApiResponse.success("Xóa bài viết thành công", null);
+    }
+
+    // ============================================================
+    // HELPERS
+    // ============================================================
+
+    private static UUID requireUserId(CustomUserDetails userDetails) {
         if (userDetails == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
+        return userDetails.getUserId();
+    }
 
-        UUID currentUserId =
-                userDetails.getUserId();
-
-        postService.deletePost(
-                id,
-                currentUserId
-        );
-
-        return ApiResponse.success(
-                "Xóa bài viết thành công",
-                null
-        );
+    private static UUID userIdOrNull(CustomUserDetails userDetails) {
+        return userDetails != null ? userDetails.getUserId() : null;
     }
 }

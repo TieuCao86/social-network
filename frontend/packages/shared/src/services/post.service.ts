@@ -1,5 +1,5 @@
 import type { ApiClient } from "../api/api-client";
-import type { ApiResponse, PageResponse } from "../types/api";
+import type { ApiResponse, PageResponse, CursorPage } from "../types/api";
 import type {
   PostResponse,
   PostCreateRequest,
@@ -7,6 +7,7 @@ import type {
   ReactionResponse,
   ReactionUserResponse,
   ReactionType,
+  PostUpdateRequest
 } from "../types/post";
 
 export const createPostService = (client: ApiClient) => ({
@@ -15,64 +16,34 @@ export const createPostService = (client: ApiClient) => ({
   // ============================================================
 
   // GET /api/posts/feed
-  getFeed: async (
-    page = 0,
-    size = 10,
-  ): Promise<ApiResponse<PageResponse<PostResponse>>> => {
-    return client.get<PageResponse<PostResponse>>(
-      "/api/posts/feed",
-      {
-        params: {
-          page,
-          size,
-        },
-      },
-    );
-  },
+  getFeed: (cursor?: string | null, size = 10) =>
+    client.get<CursorPage<PostResponse>>("/api/posts/feed", {
+      params: { cursor: cursor ?? undefined, size },
+    }),
+
+  getUserPosts: (authorId: string, cursor?: string | null, size = 10) =>
+    client.get<CursorPage<PostResponse>>(`/api/posts/user/${authorId}`, {
+      params: { cursor: cursor ?? undefined, size },
+    }),
+
+  updatePost: (postId: string, body: PostUpdateRequest) =>
+    client.put<PostResponse>(`/api/posts/${postId}`, body),
 
   // GET /api/posts/{id}
-  getPostById: async (
-    postId: string,
-  ): Promise<ApiResponse<PostResponse>> => {
-    return client.get<PostResponse>(
-      `/api/posts/${postId}`,
-    );
+  getPostById: async (postId: string): Promise<ApiResponse<PostResponse>> => {
+    return client.get<PostResponse>(`/api/posts/${postId}`);
   },
 
   // POST /api/posts
   createPost: async (
     payload: PostCreateRequest,
   ): Promise<ApiResponse<PostResponse>> => {
-    return client.post<PostResponse>(
-      "/api/posts",
-      payload,
-    );
-  },
-
-  // GET /api/posts/user/{authorId}
-  getUserPosts: async (
-    authorId: string,
-    page = 0,
-    size = 10,
-  ): Promise<ApiResponse<PageResponse<PostResponse>>> => {
-    return client.get<PageResponse<PostResponse>>(
-      `/api/posts/user/${authorId}`,
-      {
-        params: {
-          page,
-          size,
-        },
-      },
-    );
+    return client.post<PostResponse>("/api/posts", payload);
   },
 
   // DELETE /api/posts/{id}
-  deletePost: async (
-    postId: string,
-  ): Promise<ApiResponse<void>> => {
-    return client.delete<void>(
-      `/api/posts/${postId}`,
-    );
+  deletePost: async (postId: string): Promise<ApiResponse<void>> => {
+    return client.delete<void>(`/api/posts/${postId}`);
   },
 
   // ============================================================

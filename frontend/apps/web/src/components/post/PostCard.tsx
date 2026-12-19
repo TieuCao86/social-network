@@ -1,369 +1,284 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  Globe,
-  MessageSquare,
-  MoreHorizontal,
-  Play,
-  Share2,
+  Globe, Link2, Lock, MessageSquare, MoreHorizontal, Pencil, Share2, ThumbsUp, Trash2, Users,
 } from "lucide-react";
-
 import {
-  ReactionType,
   formatRelativeTime,
+  getErrorMessage,
+  ReactionType,
+  toAbsoluteUrl,
+  type MediaItemResponse,
   type PostResponse,
+  type PostVisibility,
 } from "@social/shared";
 
-import {
-  post as postHooks,
-  comment as commentHooks,
-} from "../../api/client";
-
+import { API_URL, auth, post as postHooks } from "../../api/client";
 import { CommentSection } from "../comment/CommentSection";
+import { CreatePost } from "./CreatePost";
+import { Avatar } from "../ui/Avatar";
 
-interface PostCardProps {
-  post: PostResponse;
-}
-
-const reactions = [
-  {
-    type: ReactionType.LIKE,
-    emoji: "👍",
-    label: "Thích",
-    color: "text-teal-600",
-  },
-  {
-    type: ReactionType.LOVE,
-    emoji: "❤️",
-    label: "Yêu thích",
-    color: "text-red-500",
-  },
-  {
-    type: ReactionType.HAHA,
-    emoji: "😂",
-    label: "Haha",
-    color: "text-yellow-500",
-  },
-  {
-    type: ReactionType.WOW,
-    emoji: "😮",
-    label: "Wow",
-    color: "text-yellow-600",
-  },
-  {
-    type: ReactionType.SAD,
-    emoji: "😢",
-    label: "Buồn",
-    color: "text-blue-500",
-  },
-  {
-    type: ReactionType.ANGRY,
-    emoji: "😡",
-    label: "Phẫn nộ",
-    color: "text-orange-600",
-  },
+const REACTIONS = [
+  { type: ReactionType.LIKE, emoji: "👍", label: "Thích", color: "text-teal-600" },
+  { type: ReactionType.LOVE, emoji: "❤️", label: "Yêu thích", color: "text-red-500" },
+  { type: ReactionType.HAHA, emoji: "😂", label: "Haha", color: "text-yellow-500" },
+  { type: ReactionType.WOW, emoji: "😮", label: "Wow", color: "text-yellow-600" },
+  { type: ReactionType.SAD, emoji: "😢", label: "Buồn", color: "text-yellow-500" },
+  { type: ReactionType.ANGRY, emoji: "😡", label: "Phẫn nộ", color: "text-orange-600" },
 ];
 
-export function PostCard({ post }: PostCardProps) {
-  const firstMedia = post.mediaList?.[0];
+const VISIBILITY: Record<PostVisibility, { Icon: typeof Globe; label: string }> = {
+  PUBLIC: { Icon: Globe, label: "Công khai" },
+  FRIENDS: { Icon: Users, label: "Bạn bè" },
+  PRIVATE: { Icon: Lock, label: "Chỉ mình tôi" },
+};
 
-  const [showReactions, setShowReactions] = useState(false);
-  const [showComments, setShowComments] = useState(false);
-  const [reactionTimer, setReactionTimer] =
-    useState<ReturnType<typeof setTimeout> | null>(null);
+function MediaGrid({ media, postId }: { media: MediaItemResponse[]; postId: string }) {
+  if (!media.length) return null;
 
-  const [userReaction, setUserReaction] = useState<
-    ReactionType | undefined
-  >(post.currentUserReaction ?? undefined);
-
-  const [reactionCount, setReactionCount] = useState(
-    post.totalReactions ?? 0,
-  );
-
-  const { data: currentCommentCount } =
-    commentHooks.useCountComments(post.postId);
-
-  const displayedCommentCount =
-    currentCommentCount ?? post.commentCount ?? 0;
-
-  useEffect(() => {
-    setUserReaction(post.currentUserReaction ?? undefined);
-    setReactionCount(post.totalReactions ?? 0);
-  }, [
-    post.postId,
-    post.currentUserReaction,
-    post.totalReactions,
-  ]);
-
-  useEffect(() => {
-    return () => {
-      if (reactionTimer) {
-        clearTimeout(reactionTimer);
-      }
-    };
-  }, [reactionTimer]);
-
-  const reactToPost = postHooks.useReactToPost();
-
-  const activeReaction = reactions.find(
-    (reaction) => reaction.type === userReaction,
-  );
-
-  const topReactions = post.topReactions
-    ?.slice(0, 3)
-    .map((type) => reactions.find((reaction) => reaction.type === type))
-    .filter(Boolean);
-
-  const handleReactionEnter = () => {
-    if (reactionTimer) {
-      clearTimeout(reactionTimer);
-      setReactionTimer(null);
-    }
-
-    setShowReactions(true);
-  };
-
-  const handleReactionLeave = () => {
-    const timer = setTimeout(() => {
-      setShowReactions(false);
-      setReactionTimer(null);
-    }, 200);
-
-    setReactionTimer(timer);
-  };
-
-  const handleReaction = (type: ReactionType) => {
-    setShowReactions(false);
-
-    if (reactionTimer) {
-      clearTimeout(reactionTimer);
-      setReactionTimer(null);
-    }
-
-    const isRemoving = userReaction === type;
-    const previousReaction = userReaction;
-    const previousCount = reactionCount;
-    const nextReaction = isRemoving ? undefined : type;
-
-    setUserReaction(nextReaction);
-
-    setReactionCount((prev) => {
-      if (isRemoving) {
-        return Math.max(0, prev - 1);
-      }
-
-      if (!previousReaction) {
-        return prev + 1;
-      }
-
-      return prev;
-    });
-
-    reactToPost.mutate(
-      {
-        postId: post.postId,
-        payload: { type },
-      },
-      {
-        onSuccess: (response) => {
-          const data = response.data;
-
-          if (!data) {
-            return;
-          }
-
-          setUserReaction(
-            data.currentUserReaction ?? undefined,
-          );
-
-          setReactionCount(data.totalReactions ?? 0);
-        },
-
-        onError: () => {
-          setUserReaction(previousReaction);
-          setReactionCount(previousCount);
-        },
-      },
-    );
-  };
+  const sorted = [...media].sort((a, b) => a.sortOrder - b.sortOrder);
+  const shown = sorted.slice(0, 4);
+  const extra = sorted.length - shown.length;
+  const single = sorted.length === 1;
 
   return (
-    <article className="bg-white rounded-xl shadow-sm overflow-hidden text-xs">
+    <div className={`grid gap-0.5 bg-gray-100 ${single ? "grid-cols-1" : "grid-cols-2"}`}>
+      {shown.map((m, i) => {
+        const src = toAbsoluteUrl(API_URL, m.url) ?? "";
+        const tall = sorted.length === 3 && i === 0; // 3 ảnh: ảnh đầu cao gấp đôi
+        return (
+          <div
+            key={m.mediaId}
+            className={`relative bg-black overflow-hidden ${single ? "" : "aspect-square"} ${tall ? "row-span-2 !aspect-auto" : ""}`}
+          >
+            {m.type === "VIDEO" ? (
+              <video src={src} controls preload="metadata" className={`w-full h-full ${single ? "max-h-[600px] object-contain" : "object-cover"}`} />
+            ) : (
+              <img src={src} alt="" loading="lazy" className={`w-full h-full ${single ? "max-h-[600px] object-contain" : "object-cover"}`} />
+            )}
+
+            {i === 3 && extra > 0 && (
+              <Link
+                to={`/posts/${postId}`}
+                className="absolute inset-0 bg-black/50 flex items-center justify-center text-white text-3xl font-bold"
+              >
+                +{extra}
+              </Link>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+type Props = {
+  post: PostResponse;
+  /** Trang chi tiết: mở sẵn bình luận */
+  defaultShowComments?: boolean;
+};
+
+export function PostCard({ post, defaultShowComments = false }: Props) {
+  const { data: me } = auth.useMe();
+  const react = postHooks.useReactToPost();
+  const remove = postHooks.useDeletePost();
+
+  const [showComments, setShowComments] = useState(defaultShowComments);
+  const [showPicker, setShowPicker] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const pickerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Đóng menu khi bấm ra ngoài
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [menuOpen]);
+
+  useEffect(() => () => { if (pickerTimer.current) clearTimeout(pickerTimer.current); }, []);
+
+  const author = post.author;
+  const authorName = author.fullName || author.username;
+  const isMine = me?.userId === author.userId;
+  const vis = VISIBILITY[post.visibility] ?? VISIBILITY.PUBLIC;
+
+  // Dữ liệu đọc thẳng từ cache, hook đã cập nhật lạc quan
+  const active = REACTIONS.find((r) => r.type === post.currentUserReaction);
+  const top = (post.topReactions ?? [])
+    .map((t) => REACTIONS.find((r) => r.type === t))
+    .filter((r): r is (typeof REACTIONS)[number] => !!r);
+
+  const reactWith = (type: ReactionType) => {
+    setShowPicker(false);
+    react.mutate({ postId: post.postId, payload: { type } });
+  };
+
+  const openPicker = () => {
+    if (pickerTimer.current) clearTimeout(pickerTimer.current);
+    setShowPicker(true);
+  };
+  const closePicker = () => {
+    pickerTimer.current = setTimeout(() => setShowPicker(false), 250);
+  };
+
+  const handleDelete = () => {
+    setMenuOpen(false);
+    if (!window.confirm("Xóa bài viết này? Không thể hoàn tác.")) return;
+    remove.mutate(post.postId, { onError: (e) => alert(getErrorMessage(e)) });
+  };
+
+  const copyLink = async () => {
+    setMenuOpen(false);
+    await navigator.clipboard.writeText(`${window.location.origin}/posts/${post.postId}`);
+    alert("Đã sao chép liên kết");
+  };
+
+  const longText = (post.content?.length ?? 0) > 400 && !expanded;
+
+  return (
+    <article className="bg-white rounded-xl shadow-sm shadow-[0_1px_2px_rgba(0,0,0,0.2)] overflow-hidden">
       {/* HEADER */}
-      <div className="p-4 flex items-center justify-between">
-        <div className="flex items-center space-x-3">
-          <img
-            src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&q=80"
-            alt={post.author.fullName || post.author.username}
-            className="w-10 h-10 rounded-full object-cover"
-          />
-
+      <div className="p-4 flex items-start justify-between">
+        <div className="flex items-center gap-3">
+          <Link to={`/profile/${author.userId}`}>
+            <Avatar path={author.avatarUrl} name={authorName} size={40} />
+          </Link>
           <div>
-            <h4 className="font-bold text-sm text-gray-900">
-              {post.author.fullName || post.author.username}
-            </h4>
-
-            <div className="flex items-center space-x-1 text-xs text-gray-500">
-              <span>{formatRelativeTime(post.createdAt)}</span>
+            <Link to={`/profile/${author.userId}`} className="font-bold text-sm text-gray-900 hover:underline">
+              {authorName}
+            </Link>
+            <div className="flex items-center gap-1 text-xs text-gray-500">
+              <Link to={`/posts/${post.postId}`} className="hover:underline">
+                {formatRelativeTime(post.createdAt)}
+              </Link>
+              {post.updatedAt !== post.createdAt && <span>· Đã chỉnh sửa</span>}
               <span>·</span>
-              <Globe className="w-3 h-3" />
+              <vis.Icon className="w-3 h-3" aria-label={vis.label} />
             </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          className="text-gray-500 hover:bg-gray-100 p-2 rounded-full transition"
-        >
-          <MoreHorizontal className="w-5 h-5" />
-        </button>
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((o) => !o)}
+            className="text-gray-500 hover:bg-gray-100 p-2 rounded-full"
+            aria-label="Tùy chọn"
+          >
+            <MoreHorizontal className="w-5 h-5" />
+          </button>
+
+          {menuOpen && (
+            <div className="absolute right-0 top-10 w-52 bg-white rounded-xl shadow-xl border border-gray-100 p-1.5 z-20 text-sm">
+              {isMine && (
+                <>
+                  <button onClick={() => { setMenuOpen(false); setEditing(true); }} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100">
+                    <Pencil className="w-4 h-4" /> Chỉnh sửa bài viết
+                  </button>
+                  <button onClick={handleDelete} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100 text-red-600">
+                    <Trash2 className="w-4 h-4" /> Xóa bài viết
+                  </button>
+                </>
+              )}
+              <button onClick={copyLink} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100">
+                <Link2 className="w-4 h-4" /> Sao chép liên kết
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* CONTENT */}
       {post.content && (
-        <div className="px-4 text-sm pb-3 text-gray-800">
-          {post.content}
+        <div className="px-4 pb-3 text-sm text-gray-800 whitespace-pre-line break-words">
+          {longText ? `${post.content.slice(0, 400)}… ` : post.content}
+          {longText && (
+            <button onClick={() => setExpanded(true)} className="font-semibold text-gray-600 hover:underline">
+              Xem thêm
+            </button>
+          )}
         </div>
       )}
 
       {/* MEDIA */}
-      {firstMedia && (
-        <div className="bg-black relative h-72 flex items-center justify-center">
-          {firstMedia.type === "IMAGE" ? (
-            <img
-              src={firstMedia.url}
-              alt="Post media"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <>
-              <video
-                src={firstMedia.url}
-                className="w-full h-full object-cover"
-              />
+      <MediaGrid media={post.mediaList ?? []} postId={post.postId} />
 
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-16 h-16 bg-red-600 rounded-full flex items-center justify-center text-white text-xl shadow-lg cursor-pointer hover:bg-red-700 transition">
-                  <Play className="w-6 h-6 ml-1 fill-white" />
-                </div>
-              </div>
-            </>
+      {/* STATS */}
+      {(post.totalReactions > 0 || post.commentCount > 0) && (
+        <div className="px-4 py-2 flex items-center justify-between text-xs text-gray-500">
+          <div className="flex items-center gap-1">
+            {(top.length ? top : active ? [active] : []).map((r) => (
+              <span key={r.type}>{r.emoji}</span>
+            ))}
+            {post.totalReactions > 0 && <span>{post.totalReactions}</span>}
+          </div>
+          {post.commentCount > 0 && (
+            <button onClick={() => setShowComments(true)} className="hover:underline">
+              {post.commentCount} bình luận
+            </button>
           )}
         </div>
       )}
 
-      {/* TOP BAR */}
-      <div className="px-3 py-2 flex items-center justify-between text-xs border-b border-gray-200 relative">
-        {/* INTERACTIVE BUTTONS */}
-        <div className="flex items-center gap-1 sm:gap-2">
-          {/* REACTION */}
-          <div
-            className="relative"
-            onMouseEnter={handleReactionEnter}
-            onMouseLeave={handleReactionLeave}
-          >
-            {showReactions && (
-              <div className="absolute bottom-full left-0 mb-2 bg-white shadow-xl rounded-full px-2 py-1.5 flex items-center gap-2 border border-gray-200 z-20">
-                {reactions.map((reaction) => (
-                  <button
-                    key={reaction.type}
-                    type="button"
-                    onClick={() => handleReaction(reaction.type)}
-                    className="text-2xl hover:scale-125 transition-transform duration-150 p-1"
-                    title={reaction.label}
-                  >
-                    {reaction.emoji}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() =>
-                handleReaction(
-                  userReaction ?? ReactionType.LIKE,
-                )
-              }
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold hover:bg-gray-100 transition ${
-                activeReaction
-                  ? activeReaction.color
-                  : "text-gray-600"
-              }`}
-            >
-              <span className="text-base">
-                {activeReaction
-                  ? activeReaction.emoji
-                  : "👍"}
-              </span>
-
-              <span>
-                {activeReaction
-                  ? activeReaction.label
-                  : "Thích"}
-              </span>
-
-              <span className="ml-1 text-gray-500 font-normal">
-                ({reactionCount})
-              </span>
-            </button>
-          </div>
-
-          {/* COMMENT */}
-          <button
-            type="button"
-            onClick={() =>
-              setShowComments((prev) => !prev)
-            }
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-gray-600 hover:bg-gray-100 transition"
-          >
-            <MessageSquare className="w-4 h-4" />
-
-            <span>Bình luận</span>
-
-            <span className="text-gray-500 font-normal">
-              ({displayedCommentCount})
-            </span>
-          </button>
-
-          {/* SHARE */}
-          <button
-            type="button"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold text-gray-600 hover:bg-gray-100 transition"
-          >
-            <Share2 className="w-4 h-4" />
-
-            <span>Chia sẻ</span>
-
-            <span className="text-gray-500 font-normal">
-              ({post.shareCount ?? 0})
-            </span>
-          </button>
-        </div>
-
-        {/* TOP REACTIONS */}
-        <div className="flex items-center pr-1">
-          {topReactions?.map((reaction, index) =>
-            reaction ? (
-              <span
-                key={reaction.type}
-                title={reaction.label}
-                className={`text-base leading-none ${
-                  index > 0 ? "-ml-1" : ""
-                }`}
-              >
-                {reaction.emoji}
-              </span>
-            ) : null,
+      {/* ACTIONS */}
+      <div className="mx-3 py-1 border-t border-gray-200 grid grid-cols-3 text-sm font-semibold text-gray-600 relative">
+        <div className="relative" onMouseEnter={openPicker} onMouseLeave={closePicker}>
+          {showPicker && (
+            <div className="absolute bottom-full left-0 mb-2 bg-white shadow-xl rounded-full px-2 py-1.5 flex gap-1 border border-gray-200 z-20">
+              {REACTIONS.map((r) => (
+                <button
+                  key={r.type}
+                  type="button"
+                  title={r.label}
+                  onClick={() => reactWith(r.type)}
+                  className={`text-2xl hover:scale-125 transition ${post.currentUserReaction === r.type ? "scale-125" : ""}`}
+                >
+                  {r.emoji}
+                </button>
+              ))}
+            </div>
           )}
+
+          <button
+            type="button"
+            onClick={() => reactWith(post.currentUserReaction ?? ReactionType.LIKE)}
+            className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg hover:bg-gray-100 ${active?.color ?? ""}`}
+          >
+            {active && active.type !== ReactionType.LIKE ? <span>{active.emoji}</span> : <ThumbsUp className="w-4 h-4" />}
+            {active?.label ?? "Thích"}
+          </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowComments((s) => !s)}
+          className="flex items-center justify-center gap-2 py-2 rounded-lg hover:bg-gray-100"
+        >
+          <MessageSquare className="w-4 h-4" /> Bình luận
+        </button>
+
+        <button type="button" onClick={copyLink} className="flex items-center justify-center gap-2 py-2 rounded-lg hover:bg-gray-100">
+          <Share2 className="w-4 h-4" /> Chia sẻ
+        </button>
       </div>
 
       {/* COMMENTS */}
-      {showComments && (
-        <CommentSection
-          postId={post.postId}
-          commentCount={displayedCommentCount}
-        />
+      {showComments && <CommentSection postId={post.postId} commentCount={post.commentCount} />}
+
+      {/* EDIT MODAL */}
+      {editing && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setEditing(false)}>
+          <div className="w-full max-w-xl" onClick={(e) => e.stopPropagation()}>
+            <CreatePost editing={post} onDone={() => setEditing(false)} />
+          </div>
+        </div>
       )}
     </article>
   );

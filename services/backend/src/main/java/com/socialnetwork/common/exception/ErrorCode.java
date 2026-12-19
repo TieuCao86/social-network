@@ -312,6 +312,16 @@ public enum ErrorCode {
             "COMMENT_008",
             "Không tìm thấy media của bình luận.",
             HttpStatus.NOT_FOUND
+    ),
+
+    // =======================================================
+    // 7. File (FILE_xxx)
+    // =======================================================
+
+    FILE_NOT_OWNED(
+            "FILE_001",
+            "File không tồn tại hoặc không phải do bạn tải lên.",
+            HttpStatus.FORBIDDEN
     );
 
     private final String code;

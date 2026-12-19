@@ -1,39 +1,130 @@
-import { useState, useEffect, useRef } from "react";
-import {
-  Home,
-  Compass,
-  Bell,
-  User,
-  Image as ImageIcon,
-  X,
-  Minus,
-  Paperclip,
-  ThumbsUp as LikeIcon,
-  ChevronDown,
-  Plus,
-  MessageCircle,
-} from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Bookmark, Image as ImageIcon, Plus, Settings, Smile, Users, Video, X } from "lucide-react";
+import { useInfiniteScroll } from "@social/shared";
 
-import { post } from "../api/client";
-
+import { post, profile } from "../api/client";
 import { CreatePost } from "../components/post/CreatePost";
 import { PostCard } from "../components/post/PostCard";
+import { Avatar } from "../components/ui/Avatar";
 import { Navbar } from "../components/ui/Navbar";
-import { useInfiniteScroll } from "@social/shared";
+
+const CARD = "bg-white rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.2)]";
+
+// ============================================================
+// Ô đăng bài dạng gọn
+// ============================================================
+
+function ComposerBar({ onOpen }: { onOpen: () => void }) {
+  const { data: me } = profile.useMyProfile();
+  const name = me?.fullName || me?.username;
+  const firstName = (name || "bạn").split(" ").pop();
+
+  return (
+    <div className={`${CARD} px-4 py-3 flex items-center gap-2`}>
+      <Link to="/profile" className="shrink-0">
+        <Avatar path={me?.avatarUrl} name={name} size={40} />
+      </Link>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex-1 min-w-0 truncate text-left bg-[#f0f2f5] hover:bg-gray-200 rounded-full px-4 py-2.5 text-gray-500 transition"
+      >
+        {firstName} ơi, bạn đang nghĩ gì thế?
+      </button>
+      <button type="button" onClick={onOpen} title="Video" className="p-2 rounded-lg hover:bg-gray-100">
+        <Video className="w-6 h-6 text-red-500" />
+      </button>
+      <button type="button" onClick={onOpen} title="Ảnh/video" className="p-2 rounded-lg hover:bg-gray-100">
+        <ImageIcon className="w-6 h-6 text-green-500" />
+      </button>
+      <button type="button" onClick={onOpen} title="Cảm xúc" className="hidden sm:block p-2 rounded-lg hover:bg-gray-100">
+        <Smile className="w-6 h-6 text-yellow-500" />
+      </button>
+    </div>
+  );
+}
+
+// ============================================================
+// Hàng "Tạo tin" (chưa có API tin → chỉ thẻ của mình)
+// ============================================================
+
+function StoriesRow() {
+  const { data: me } = profile.useMyProfile();
+  const name = me?.fullName || me?.username;
+
+  return (
+    <div className="flex gap-2 overflow-x-auto">
+      <button
+        type="button"
+        onClick={() => alert("Tin: tính năng sắp có.")}
+        className={`${CARD} w-[112px] h-[200px] shrink-0 overflow-hidden flex flex-col group`}
+      >
+        <div className="flex-1 w-full bg-teal-50 flex items-center justify-center overflow-hidden">
+          <div className="group-hover:scale-105 transition">
+            <Avatar path={me?.avatarUrl} name={name} size={72} />
+          </div>
+        </div>
+        <div className="relative h-14 w-full bg-white flex items-end justify-center pb-2">
+          <span className="absolute -top-4 left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-teal-600 border-4 border-white flex items-center justify-center">
+            <Plus className="w-4 h-4 text-white" />
+          </span>
+          <span className="text-xs font-semibold text-gray-800">Tạo tin</span>
+        </div>
+      </button>
+    </div>
+  );
+}
+
+// ============================================================
+// Hộp soạn bài (modal)
+// ============================================================
+
+function ComposerModal({ onClose }: { onClose: () => void }) {
+  // Esc để đóng + khóa cuộn trang phía sau
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-white/70 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="w-full max-w-[500px] relative" onClick={(e) => e.stopPropagation()}>
+        <div className="bg-white rounded-t-lg border-b border-gray-200 py-4 text-center relative shadow-[0_1px_2px_rgba(0,0,0,0.2)]">
+          <h2 className="text-xl font-bold text-gray-900">Tạo bài viết</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng"
+            className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-gray-200 hover:bg-gray-300 flex items-center justify-center"
+          >
+            <X className="w-5 h-5 text-gray-600" />
+          </button>
+        </div>
+        <div className="[&>div]:rounded-t-none">
+          <CreatePost onDone={onClose} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// TRANG CHỦ
+// ============================================================
 
 export function HomePage() {
   const [activeTab, setActiveTab] = useState("home");
-  const [chatOpen, setChatOpen] = useState(true);
-  const [message, setMessage] = useState("");
+  const [composerOpen, setComposerOpen] = useState(false);
+  const { data: me } = profile.useMyProfile();
 
-  const {
-    data,
-    isLoading,
-    isError,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = post.useFeed();
+  const { data, isLoading, isError, fetchNextPage, hasNextPage, isFetchingNextPage } = post.useFeed();
 
   const loadMoreRef = useInfiniteScroll({
     fetchNextPage,
@@ -41,328 +132,80 @@ export function HomePage() {
     isFetchingNextPage,
   });
 
-  const posts = data?.pages.flatMap((page) => page.content) ?? [];
+  const posts = data?.pages.flatMap((page) => page.items) ?? [];
+  const myName = me?.fullName || me?.username;
 
-  const groups = [
-    {
-      id: 1,
-      name: "Hội Cá Vàng - Goldfish Việt Nam",
-      img: "https://images.unsplash.com/photo-1522069169874-c58ec4b76be5?w=100",
-    },
-    {
-      id: 2,
-      name: "Hội chơi cá Longfin - L144 Bristlenose Pleco",
-      img: "https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=100",
-    },
-    {
-      id: 3,
-      name: "Hội Cá Thủy Phi Tiên - Giao lưu chia sẻ kinh nghiệm",
-      img: "https://images.unsplash.com/photo-1520302630591-fd1c66edc19d?w=100",
-    },
-    {
-      id: 4,
-      name: "Hội Cá Bảy Màu TPHCM (Guppy)",
-      img: "https://images.unsplash.com/photo-1535591273668-578e31182c4f?w=100",
-    },
-  ];
-
-  const stories = [
-    {
-      img: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200",
-      label: "Storys",
-    },
-    {
-      img: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200",
-      label: "Explore",
-    },
-    {
-      img: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=200",
-      label: "Stories",
-    },
-    {
-      img: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=200",
-      label: "Star",
-    },
+  const shortcuts = [
+    { to: "/profile", label: myName || "Trang cá nhân", icon: <Avatar path={me?.avatarUrl} name={myName} size={36} /> },
+    { to: "/search", label: "Tìm bạn bè", icon: <Users className="w-9 h-9 p-1.5 rounded-full bg-teal-50 text-teal-600" /> },
+    { to: "/saved", label: "Đã lưu", icon: <Bookmark className="w-9 h-9 p-1.5 rounded-full bg-purple-50 text-purple-600" />, soon: true },
+    { to: "/settings", label: "Cài đặt", icon: <Settings className="w-9 h-9 p-1.5 rounded-full bg-gray-200 text-gray-700" /> },
   ];
 
   return (
-    <div className="min-h-screen w-full bg-slate-100 flex flex-col text-gray-800 relative">
-      {/* ================= NAVBAR ================= */}
+    <div className="min-h-screen w-full bg-[#f0f2f5] flex flex-col text-gray-800">
       <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
 
-      {/* ================= MAIN CONTENT ================= */}
-      <div className="flex-1 w-full max-w-[1440px] mx-auto grid grid-cols-12 gap-4 lg:gap-6 p-3 md:p-6 pb-20 md:pb-6">
-        {/* LEFT SIDEBAR (DESKTOP) */}
-        <aside className="hidden lg:block lg:col-span-3 space-y-4">
-          <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 text-xs">
-            <p className="font-bold text-gray-500 mb-3 uppercase tracking-wider text-[10px]">
-              Lối tắt của bạn
-            </p>
-
-            <div className="space-y-2">
-              {groups.map((group) => (
-                <div
-                  key={group.id}
-                  className="flex items-center space-x-3 cursor-pointer hover:bg-slate-50 p-2 rounded-lg transition"
+      <div className="flex-1 w-full grid grid-cols-1 lg:grid-cols-[280px_1fr] xl:grid-cols-[360px_1fr_360px] gap-6 px-0 lg:px-4 pt-4">
+        {/* Cột trái */}
+        <aside className="hidden lg:block">
+          <nav className="sticky top-20 space-y-0.5 text-[15px]">
+            {shortcuts.map((s) =>
+              s.soon ? (
+                <button
+                  key={s.to}
+                  type="button"
+                  onClick={() => alert(`${s.label}: tính năng sắp có.`)}
+                  className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-gray-200 transition font-medium text-left"
                 >
-                  <img
-                    src={group.img}
-                    alt={group.name}
-                    className="w-8 h-8 rounded-lg object-cover shrink-0"
-                  />
-                  <span className="font-medium text-gray-700 leading-tight">
-                    {group.name}
-                  </span>
-                </div>
-              ))}
+                  {s.icon}
+                  <span className="truncate">{s.label}</span>
+                </button>
+              ) : (
+                <Link
+                  key={s.to}
+                  to={s.to}
+                  className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-gray-200 transition font-medium"
+                >
+                  {s.icon}
+                  <span className="truncate">{s.label}</span>
+                </Link>
+              ),
+            )}
 
-              <div className="flex items-center space-x-3 cursor-pointer hover:bg-slate-50 p-2 rounded-lg transition">
-                <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 font-bold flex items-center justify-center text-[10px] shrink-0 border border-teal-100">
-                  EXP
-                </div>
-                <span className="font-medium text-gray-700 leading-tight">
-                  EXP GUPPY (Kinh nghiệm nuôi Guppy)
-                </span>
-              </div>
-            </div>
-
-            <button className="flex items-center space-x-2 text-teal-600 font-semibold mt-4 text-xs hover:underline">
-              <ChevronDown className="w-3.5 h-3.5" />
-              <span>Xem thêm</span>
-            </button>
-          </div>
+            <hr className="border-gray-300 my-3 mx-2" />
+            <p className="px-2 text-xs text-gray-500">Quyền riêng tư · Điều khoản · ConnectHub © 2026</p>
+          </nav>
         </aside>
 
-        {/* FEED / CENTER CONTAINER */}
-        <main className="col-span-12 lg:col-span-6 space-y-4">
-          {/* STORIES (VISIBLE ON ALL SCREENS) */}
-          <div className="grid grid-cols-4 gap-2">
-            {stories.map((story, index) => (
-              <div
-                key={index}
-                className="h-28 sm:h-36 rounded-xl overflow-hidden relative shadow-sm border border-gray-200 group cursor-pointer"
-              >
-                <img
-                  src={story.img}
-                  alt={story.label}
-                  className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                />
-                <span className="absolute bottom-1.5 left-1.5 text-[10px] font-bold text-white bg-black/50 px-1.5 py-0.5 rounded backdrop-blur-sm">
-                  {story.label}
-                </span>
-              </div>
-            ))}
-          </div>
+        {/* Bảng tin */}
+        <main className="w-full max-w-[680px] mx-auto space-y-4 pb-10">
+          <ComposerBar onOpen={() => setComposerOpen(true)} />
+          <StoriesRow />
 
-          {/* CREATE POST */}
-          <CreatePost />
-
-          {/* FEED */}
-          {isLoading && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 text-center text-sm text-gray-500">
-              Đang tải bảng tin...
-            </div>
-          )}
-
-          {isError && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 text-center text-sm text-red-500">
-              Không thể tải bảng tin.
-            </div>
-          )}
-
+          {isLoading && <div className={`${CARD} p-6 text-center text-sm text-gray-500`}>Đang tải bảng tin...</div>}
+          {isError && <div className={`${CARD} p-6 text-center text-sm text-red-500`}>Không thể tải bảng tin.</div>}
           {!isLoading && !isError && posts.length === 0 && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 text-center text-sm text-gray-500">
-              Chưa có bài viết nào.
+            <div className={`${CARD} p-6 text-center text-sm text-gray-500`}>
+              Chưa có bài viết nào. Hãy kết bạn, theo dõi ai đó hoặc đăng bài đầu tiên!
             </div>
           )}
 
-          {/* POST */}
-          {posts.map((post) => (
-            <PostCard key={post.postId} post={post} />
+          {posts.map((p) => (
+            <PostCard key={p.postId} post={p} />
           ))}
 
-          {/* Vùng kích hoạt tải thêm */}
-          <div ref={loadMoreRef} className="py-4 text-center">
-            {isFetchingNextPage && (
-              <p className="text-sm text-gray-500">Đang tải thêm bài viết...</p>
-            )}
-
-            {!hasNextPage && posts.length > 0 && !isError && (
-              <p className="text-sm text-gray-400">Bạn đã xem hết bài viết.</p>
-            )}
+          <div ref={loadMoreRef} className="py-4 text-center text-sm">
+            {isFetchingNextPage && <p className="text-gray-500">Đang tải thêm bài viết...</p>}
+            {!hasNextPage && posts.length > 0 && <p className="text-gray-400">Bạn đã xem hết bài viết.</p>}
           </div>
         </main>
 
-        {/* RIGHT SIDEBAR (DESKTOP) */}
-        <aside className="hidden lg:block lg:col-span-3 space-y-4">
-          <div className="bg-gradient-to-br from-pink-50 to-purple-50 p-3.5 rounded-xl border border-purple-100">
-            <p className="font-bold text-gray-500 text-[10px] uppercase mb-2">
-              Được tài trợ
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="bg-white p-2 rounded-lg border border-purple-100">
-                <img
-                  src="https://images.unsplash.com/photo-1526947425960-945c6e72858f?w=150"
-                  alt="Product"
-                  className="h-16 w-full object-cover rounded mb-1.5"
-                />
-                <p className="font-semibold text-[10px] truncate">
-                  Ra Mắt Sản Phẩm Mới
-                </p>
-                <p className="text-[8px] text-gray-400">connect.com</p>
-              </div>
-
-              <div className="bg-white p-2 rounded-lg border border-purple-100">
-                <img
-                  src="https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=150"
-                  alt="Writers"
-                  className="h-16 w-full object-cover rounded mb-1.5"
-                />
-                <p className="font-semibold text-[10px] truncate">
-                  Voice of Writers
-                </p>
-                <p className="text-[8px] text-gray-400">trusted_by...</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white p-3.5 rounded-xl shadow-sm border border-gray-200">
-            <p className="font-bold text-gray-500 text-[10px] uppercase mb-2.5">
-              Xu hướng
-            </p>
-            <ul className="space-y-2 text-xs">
-              <li className="text-teal-700 font-medium hover:underline cursor-pointer">
-                #LapTrinhVien
-              </li>
-              <li className="text-teal-700 font-medium hover:underline cursor-pointer">
-                #U23VietNam
-              </li>
-              <li className="text-teal-700 font-medium hover:underline cursor-pointer">
-                #GuppyFish
-              </li>
-            </ul>
-          </div>
-        </aside>
+        {/* Cột phải: để dành cho "Người liên hệ" khi có API danh sách bạn bè */}
+        <aside className="hidden xl:block" />
       </div>
 
-      {/* ================= FLOATING CHAT BOX (FIXED BOTTOM RIGHT) ================= */}
-      {chatOpen ? (
-        <div className="fixed bottom-0 right-4 md:right-8 w-72 bg-white rounded-t-xl shadow-2xl border border-gray-200 overflow-hidden text-xs z-40">
-          <div className="bg-teal-700 text-white px-3 py-2.5 flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <div className="w-6 h-6 rounded-full bg-teal-800 border border-teal-500 flex items-center justify-center text-[10px]">
-                G
-              </div>
-              <div>
-                <p className="font-bold leading-tight">Quốc Tín</p>
-                <p className="text-[8px] text-teal-200">Tech Lead k22</p>
-              </div>
-            </div>
-
-            <div className="flex space-x-2 text-slate-200">
-              <button
-                onClick={() => setChatOpen(false)}
-                className="hover:text-white"
-              >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <button
-                onClick={() => setChatOpen(false)}
-                className="hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="p-3 h-48 bg-slate-50 flex flex-col space-y-2 overflow-y-auto">
-            <div className="self-end bg-teal-600 text-white px-2.5 py-1.5 rounded-lg rounded-tr-none text-[11px] max-w-[80%]">
-              Rảnh xem tin nhắn nha Tín
-            </div>
-            <div className="self-start flex items-start space-x-1.5 max-w-[85%]">
-              <div className="w-5 h-5 rounded-full bg-gray-300 text-[8px] flex items-center justify-center font-bold shrink-0">
-                QT
-              </div>
-              <div className="bg-gray-200 text-gray-800 px-2.5 py-1 rounded-lg rounded-tl-none text-[10px]">
-                Ok bro
-              </div>
-            </div>
-            <div className="text-center text-[8px] text-gray-400 my-0.5">
-              13:35
-            </div>
-            <div className="self-end bg-teal-600 text-white px-2.5 py-1.5 rounded-lg rounded-tr-none text-[10px] max-w-[85%]">
-              Thôi chơi ơi nay mệt biếng ghê?
-            </div>
-          </div>
-
-          <div className="p-2 bg-white border-t border-gray-200 flex items-center space-x-1.5 text-gray-500">
-            <Paperclip className="w-4 h-4 cursor-pointer hover:text-teal-600" />
-            <ImageIcon className="w-4 h-4 cursor-pointer hover:text-teal-600" />
-            <input
-              type="text"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Aa"
-              className="flex-1 bg-slate-100 rounded-full px-3 py-1 text-[11px] focus:outline-none"
-            />
-            <LikeIcon className="w-4 h-4 text-teal-600 cursor-pointer" />
-          </div>
-        </div>
-      ) : (
-        <button
-          onClick={() => setChatOpen(true)}
-          className="fixed bottom-4 right-4 md:right-8 bg-teal-700 text-white p-3 rounded-full shadow-xl hover:bg-teal-800 transition z-40"
-        >
-          <MessageCircle className="w-5 h-5" />
-        </button>
-      )}
-
-      {/* ================= MOBILE BOTTOM NAVIGATION ================= */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 py-2 flex items-center justify-around text-gray-500 z-30">
-        <button
-          onClick={() => setActiveTab("home")}
-          className={`flex flex-col items-center text-[10px] ${
-            activeTab === "home" ? "text-teal-700 font-bold" : ""
-          }`}
-        >
-          <Home className="w-5 h-5 mb-0.5" />
-          <span>Trang chủ</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("explore")}
-          className={`flex flex-col items-center text-[10px] ${
-            activeTab === "explore" ? "text-teal-700 font-bold" : ""
-          }`}
-        >
-          <Compass className="w-5 h-5 mb-0.5" />
-          <span>Khám phá</span>
-        </button>
-
-        <button className="w-10 h-10 -mt-5 rounded-full bg-teal-700 text-white flex items-center justify-center shadow-lg border-2 border-white">
-          <Plus className="w-5 h-5" />
-        </button>
-
-        <button
-          onClick={() => setActiveTab("notif")}
-          className={`flex flex-col items-center text-[10px] ${
-            activeTab === "notif" ? "text-teal-700 font-bold" : ""
-          }`}
-        >
-          <Bell className="w-5 h-5 mb-0.5" />
-          <span>Thông báo</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("profile")}
-          className={`flex flex-col items-center text-[10px] ${
-            activeTab === "profile" ? "text-teal-700 font-bold" : ""
-          }`}
-        >
-          <User className="w-5 h-5 mb-0.5" />
-          <span>Cá nhân</span>
-        </button>
-      </div>
+      {composerOpen && <ComposerModal onClose={() => setComposerOpen(false)} />}
     </div>
   );
 }

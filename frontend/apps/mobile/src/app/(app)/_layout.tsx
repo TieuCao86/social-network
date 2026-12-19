@@ -20,6 +20,7 @@ export default function AppLayout() {
         name="create-post"
         options={{ headerShown: true, title: "Tạo bài viết", presentation: "modal" }}
       />
+      <Stack.Screen name="post/[id]" options={{ headerShown: true, title: "Bài viết" }} />
     </Stack>
   );
 }

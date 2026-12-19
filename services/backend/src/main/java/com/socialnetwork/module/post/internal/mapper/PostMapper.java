@@ -35,12 +35,14 @@ public interface PostMapper {
     @Mapping(target = "shareCount", constant = "0L")
     PostResponse toResponse(Post post);
 
-    PostAuthorResponse toAuthorResponse(UserSummary user);
-
-    @Mapping(target = "mediaId", source = "id")
-    MediaItemResponse toMediaResponse(PostMedia postMedia);
-
     List<MediaItemResponse> toMediaResponseList(
             List<PostMedia> mediaList
     );
+
+    @Mapping(target = "mediaId", source = "id")
+    @Mapping(target = "url", ignore = true)
+    MediaItemResponse toMediaResponse(PostMedia postMedia);
+
+    @Mapping(target = "avatarUrl", ignore = true)
+    PostAuthorResponse toAuthorResponse(UserSummary user);
 }

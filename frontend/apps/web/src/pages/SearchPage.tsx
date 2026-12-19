@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 
 import { Navbar } from "../components/ui/Navbar";
-import { PostCard } from "../components/post/PostCard";
 
 import { useNavigate, useSearchParams } from "react-router-dom";
 
@@ -38,9 +37,7 @@ export function SearchPage() {
 
   const keyword = searchParams.get("q") || "";
 
-  const [peopleResults, setPeopleResults] = useState<UserSearchResponse[]>(
-    [],
-  );
+  const [peopleResults, setPeopleResults] = useState<UserSearchResponse[]>([]);
   const [loadingPeople, setLoadingPeople] = useState(false);
   const [peopleError, setPeopleError] = useState<string | null>(null);
 
@@ -64,30 +61,6 @@ export function SearchPage() {
     unfriend.isPending ||
     follow.isPending ||
     unfollow.isPending;
-
-  // Mock post kết quả tìm kiếm
-  const mockPost = {
-    id: "p1",
-    author: {
-      username: "nguyenthu",
-      fullName: "Nguyễn Thư",
-      avatarUrl:
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
-    },
-    createdAt: new Date(Date.now() - 15 * 3600 * 1000).toISOString(),
-    content: "Nguyễn Thư đã thêm một ảnh mới.",
-    mediaList: [
-      {
-        type: "IMAGE" as const,
-        url: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=800&q=80",
-      },
-    ],
-    totalReactions: 124,
-    commentCount: 18,
-    shareCount: 4,
-    currentUserReaction: undefined,
-    topReactions: [],
-  };
 
   // =========================================================
   // Search users
@@ -142,9 +115,7 @@ export function SearchPage() {
     );
   };
 
-  const handleRelationshipAction = async (
-    person: UserSearchResponse,
-  ) => {
+  const handleRelationshipAction = async (person: UserSearchResponse) => {
     if (isRelationshipLoading) {
       return;
     }
@@ -234,9 +205,7 @@ export function SearchPage() {
   // Button text
   // =========================================================
 
-  const getRelationshipButtonText = (
-    status: RelationshipStatus,
-  ): string => {
+  const getRelationshipButtonText = (status: RelationshipStatus): string => {
     switch (status) {
       case "NONE":
         return "Kết bạn";
@@ -414,15 +383,11 @@ export function SearchPage() {
             </h3>
 
             {loadingPeople && (
-              <p className="text-sm text-gray-500">
-                Đang tìm kiếm...
-              </p>
+              <p className="text-sm text-gray-500">Đang tìm kiếm...</p>
             )}
 
             {peopleError && (
-              <p className="text-sm text-red-500">
-                {peopleError}
-              </p>
+              <p className="text-sm text-red-500">{peopleError}</p>
             )}
 
             {!loadingPeople &&
@@ -443,9 +408,7 @@ export function SearchPage() {
                   {/* User */}
                   <div className="flex items-center space-x-3">
                     <div
-                      onClick={() =>
-                        navigate(`/profile/${person.userId}`)
-                      }
+                      onClick={() => navigate(`/profile/${person.userId}`)}
                       className="w-14 h-14 rounded-full bg-gray-200 flex items-center justify-center shrink-0 cursor-pointer hover:opacity-80 transition"
                     >
                       <User className="w-7 h-7 text-gray-500" />
@@ -453,9 +416,7 @@ export function SearchPage() {
 
                     <div>
                       <h4
-                        onClick={() =>
-                          navigate(`/profile/${person.userId}`)
-                        }
+                        onClick={() => navigate(`/profile/${person.userId}`)}
                         className="font-bold text-gray-900 text-sm hover:underline cursor-pointer"
                       >
                         {person.fullName || person.username}
@@ -466,9 +427,7 @@ export function SearchPage() {
                       </p>
 
                       <p className="text-[11px] text-gray-400 mt-0.5">
-                        {getRelationshipText(
-                          person.relationshipStatus,
-                        )}
+                        {getRelationshipText(person.relationshipStatus)}
                       </p>
                     </div>
                   </div>
@@ -481,28 +440,21 @@ export function SearchPage() {
                       person.relationshipStatus === "BLOCKING" ||
                       person.relationshipStatus === "BLOCKED_BY"
                     }
-                    onClick={() =>
-                      handleRelationshipAction(person)
-                    }
+                    onClick={() => handleRelationshipAction(person)}
                     className={`px-4 py-1.5 rounded-lg font-semibold text-xs transition shrink-0 border ${
                       person.relationshipStatus === "FRIENDS"
                         ? "bg-gray-100 text-gray-700 hover:bg-gray-200 border-gray-300"
-                        : person.relationshipStatus ===
-                            "REQUEST_SENT"
+                        : person.relationshipStatus === "REQUEST_SENT"
                           ? "bg-gray-100 text-gray-700 hover:bg-gray-200 border-gray-300"
-                          : person.relationshipStatus ===
-                              "BLOCKING" ||
-                            person.relationshipStatus ===
-                              "BLOCKED_BY"
-                          ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
-                          : "bg-teal-50 text-teal-700 hover:bg-teal-100 border-teal-200"
+                          : person.relationshipStatus === "BLOCKING" ||
+                              person.relationshipStatus === "BLOCKED_BY"
+                            ? "bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed"
+                            : "bg-teal-50 text-teal-700 hover:bg-teal-100 border-teal-200"
                     }`}
                   >
                     {isRelationshipLoading
                       ? "Đang xử lý..."
-                      : getRelationshipButtonText(
-                          person.relationshipStatus,
-                        )}
+                      : getRelationshipButtonText(person.relationshipStatus)}
                   </button>
                 </div>
               ))}
@@ -516,13 +468,12 @@ export function SearchPage() {
             </div>
           </div>
 
-          {/* Bài viết */}
-          <div className="space-y-4">
-            <h3 className="font-bold text-lg text-gray-900 px-1">
-              Bài viết
-            </h3>
-
-            <PostCard post={mockPost} />
+          {/* Bài viết: chờ API tìm kiếm bài viết ở backend */}
+          <div className="space-y-2">
+            <h3 className="font-bold text-lg text-gray-900 px-1">Bài viết</h3>
+            <p className="bg-white rounded-xl shadow-sm p-4 text-sm text-gray-500">
+              Tìm kiếm bài viết sắp có.
+            </p>
           </div>
         </main>
       </div>

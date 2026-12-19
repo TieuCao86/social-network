@@ -20,4 +20,6 @@ public interface FileQueryApi {
 
     /** Đường dẫn tải file, null nếu fileId null. Không truy vấn DB. */
     String urlOf(UUID fileId);
+
+    Map<UUID, FileInfo> assertOwnedBy(Collection<UUID> fileIds, UUID userId);
 }

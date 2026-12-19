@@ -1,37 +1,23 @@
 package com.socialnetwork.module.post.internal.service;
 
+import com.socialnetwork.common.pagination.CursorPage;
 import com.socialnetwork.module.post.internal.dto.request.PostCreateRequest;
+import com.socialnetwork.module.post.internal.dto.request.PostUpdateRequest;
 import com.socialnetwork.module.post.internal.dto.response.PostResponse;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 
 import java.util.UUID;
 
 public interface PostService {
 
-    PostResponse createPost(
-            UUID authorId,
-            PostCreateRequest request
-    );
+    PostResponse createPost(UUID authorId, PostCreateRequest request);
 
-    PostResponse getPostById(
-            UUID postId,
-            UUID currentUserId
-    );
+    PostResponse getPostById(UUID postId, UUID currentUserId);
 
-    Page<PostResponse> getUserPosts(
-            UUID authorId,
-            UUID currentUserId,
-            Pageable pageable
-    );
+    CursorPage<PostResponse> getFeed(UUID currentUserId, String cursor, int size);
 
-    Page<PostResponse> getFeed(
-            UUID currentUserId,
-            Pageable pageable
-    );
+    CursorPage<PostResponse> getUserPosts(UUID authorId, UUID currentUserId, String cursor, int size);
 
-    void deletePost(
-            UUID postId,
-            UUID currentUserId
-    );
+    PostResponse updatePost(UUID postId, UUID currentUserId, PostUpdateRequest request);
+
+    void deletePost(UUID postId, UUID currentUserId);
 }
