@@ -42,14 +42,18 @@ export const queryKeys = {
   comments: {
     all: ["comments"] as const,
 
-    byPost: (postId: string, params?: Record<string, any>) =>
-      [...queryKeys.comments.all, "post", postId, { params }] as const,
+    byPost: (postId: string, params?: Record<string, unknown>) =>
+      params
+        ? ([...queryKeys.comments.all, "post", postId, params] as const)
+        : ([...queryKeys.comments.all, "post", postId] as const),
+
+    replies: (commentId: string, params?: Record<string, unknown>) =>
+      params
+        ? ([...queryKeys.comments.all, "reply", commentId, params] as const)
+        : ([...queryKeys.comments.all, "reply", commentId] as const),
 
     countByPost: (postId: string) =>
       [...queryKeys.comments.all, "post", postId, "count"] as const,
-
-    replies: (commentId: string, params?: Record<string, any>) =>
-      [...queryKeys.comments.all, "reply", commentId, { params }] as const,
 
     countReplies: (commentId: string) =>
       [...queryKeys.comments.all, "reply", commentId, "count"] as const,
@@ -71,7 +75,7 @@ export const queryKeys = {
     detail: (userId: string) =>
       [...queryKeys.profiles.all, "detail", userId] as const,
   },
-  
+
   search: {
     users: (q: string) => ["search", "users", q] as const,
   },

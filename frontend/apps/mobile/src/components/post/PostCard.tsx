@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { Alert, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -6,12 +6,14 @@ import {
   formatRelativeTime,
   getErrorMessage,
   ReactionType,
+  type MediaItemResponse,
   type PostResponse,
   type PostVisibility,
 } from "@social/shared";
 
 import { post as postHooks } from "../../api/client";
 import { AuthImage } from "../ui/AuthImage";
+import { Avatar } from "../ui/Avatar";
 
 const BRAND = "#0d9488";
 type IconName = ComponentProps<typeof Feather>["name"];
@@ -25,24 +27,64 @@ const REACTIONS = [
   { type: ReactionType.ANGRY, emoji: "😡", label: "Phẫn nộ", color: "#e9710f" },
 ];
 
-const VISIBILITY_ICON: Record<PostVisibility, IconName> = {
-  PUBLIC: "globe",
-  FRIENDS: "users",
-  PRIVATE: "lock",
+const VISIBILITY_ICON: Record<PostVisibility, IconName> = { PUBLIC: "globe", FRIENDS: "users", PRIVATE: "lock" };
+
+function MediaTile({ m, style }: { m: MediaItemResponse; style: object }) {
+  if (m.type === "VIDEO") {
+    return (
+      <View style={[style, s.videoBox]}>
+        <Feather name="play-circle" size={48} color="#fff" />
+      </View>
+    );
+  }
+  return <AuthImage path={m.url} style={style} />;
+}
+
+function MediaGrid({ media, onPress }: { media: MediaItemResponse[]; onPress: () => void }) {
+  if (!media.length) return null;
+
+  const sorted = [...media].sort((a, b) => a.sortOrder - b.sortOrder);
+  if (sorted.length === 1) {
+    return (
+      <Pressable onPress={onPress}>
+        <MediaTile m={sorted[0]} style={s.single} />
+      </Pressable>
+    );
+  }
+
+  const shown = sorted.slice(0, 4);
+  const extra = sorted.length - shown.length;
+
+  return (
+    <Pressable style={s.grid} onPress={onPress}>
+      {shown.map((m, i) => {
+        // 2 ảnh: 2 ô ngang; 3 ảnh: 1 ô rộng + 2 ô; 4+: lưới 2x2
+        const cell = sorted.length === 3 && i === 0 ? s.wide : s.half;
+        return (
+          <View key={m.mediaId} style={cell}>
+            <MediaTile m={m} style={StyleSheet.absoluteFill} />
+            {i === 3 && extra > 0 && (
+              <View style={s.extra}>
+                <Text style={s.extraText}>+{extra}</Text>
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </Pressable>
+  );
+}
+
+type Props = {
+  post: PostResponse;
+  currentUserId?: string;
+  /** Mặc định mở màn chi tiết; ở màn chi tiết thì truyền hàm focus ô nhập */
+  onCommentPress?: () => void;
 };
 
-const fileUrl = (fileId?: string | null) => (fileId ? `/api/files/${fileId}` : null);
-
-export function PostCard({ post, currentUserId }: { post: PostResponse; currentUserId?: string }) {
-  const [myReaction, setMyReaction] = useState<ReactionType | null>(post.currentUserReaction ?? null);
-  const [count, setCount] = useState(post.totalReactions ?? 0);
+export function PostCard({ post, currentUserId, onCommentPress }: Props) {
   const [picker, setPicker] = useState(false);
   const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    setMyReaction(post.currentUserReaction ?? null);
-    setCount(post.totalReactions ?? 0);
-  }, [post.postId, post.currentUserReaction, post.totalReactions]);
 
   const react = postHooks.useReactToPost();
   const remove = postHooks.useDeletePost();
@@ -51,48 +93,31 @@ export function PostCard({ post, currentUserId }: { post: PostResponse; currentU
   const authorName = author.fullName || author.username;
   const isMine = !!currentUserId && currentUserId === author.userId;
 
-  const media = [...(post.mediaList ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
-  const first = media[0];
-
-  const active = REACTIONS.find((r) => r.type === myReaction);
+  const active = REACTIONS.find((r) => r.type === post.currentUserReaction);
   const top = (post.topReactions ?? [])
-    .slice(0, 3)
     .map((t) => REACTIONS.find((r) => r.type === t))
     .filter((r): r is (typeof REACTIONS)[number] => !!r);
   const shownTop = top.length ? top : active ? [active] : [];
 
-  const handleReact = (type: ReactionType) => {
-    setPicker(false);
-    const prevReaction = myReaction;
-    const prevCount = count;
-    const removing = prevReaction === type;
-
-    // Cập nhật lạc quan, lỗi thì trả lại
-    setMyReaction(removing ? null : type);
-    setCount((c) => (removing ? Math.max(0, c - 1) : prevReaction ? c : c + 1));
-
-    react.mutate(
-      { postId: post.postId, payload: { type } },
-      {
-        onSuccess: (res) => {
-          const d = res.data;
-          if (!d) return;
-          setMyReaction(d.currentUserReaction ?? null);
-          setCount(d.totalReactions ?? 0);
-        },
-        onError: () => {
-          setMyReaction(prevReaction);
-          setCount(prevCount);
-        },
-      },
-    );
-  };
-
+  const openDetail = () => router.push({ pathname: "/post/[id]", params: { id: post.postId } });
+  const openComments = onCommentPress ?? openDetail;
   const openAuthor = () => router.push({ pathname: "/user/[id]", params: { id: author.userId } });
 
+  const reactWith = (type: ReactionType) => {
+    setPicker(false);
+    react.mutate({ postId: post.postId, payload: { type } });
+  };
+
   const openMore = () => {
-    if (!isMine) return Alert.alert("Bài viết", "Tính năng báo cáo sắp có.");
+    if (!isMine) {
+      Alert.alert("Bài viết", undefined, [
+        { text: "Chia sẻ", onPress: share },
+        { text: "Đóng", style: "cancel" },
+      ]);
+      return;
+    }
     Alert.alert("Bài viết của bạn", undefined, [
+      { text: "Chỉnh sửa", onPress: () => router.push({ pathname: "/create-post", params: { postId: post.postId } }) },
       {
         text: "Xóa bài viết",
         style: "destructive",
@@ -102,8 +127,7 @@ export function PostCard({ post, currentUserId }: { post: PostResponse; currentU
             {
               text: "Xóa",
               style: "destructive",
-              onPress: () =>
-                remove.mutate(post.postId, { onError: (e) => Alert.alert("Lỗi", getErrorMessage(e)) }),
+              onPress: () => remove.mutate(post.postId, { onError: (e) => Alert.alert("Lỗi", getErrorMessage(e)) }),
             },
           ]),
       },
@@ -117,15 +141,16 @@ export function PostCard({ post, currentUserId }: { post: PostResponse; currentU
 
   return (
     <View style={s.card}>
-      {/* Header */}
       <View style={s.header}>
         <Pressable onPress={openAuthor}>
-          <AuthImage path={fileUrl(author.avatarFileId)} style={s.avatar} />
+          <Avatar path={author.avatarUrl} name={authorName} size={42} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={s.author} onPress={openAuthor}>{authorName}</Text>
           <View style={s.metaRow}>
-            <Text style={s.meta}>{formatRelativeTime(post.createdAt)} · </Text>
+            <Text style={s.meta} onPress={openDetail}>{formatRelativeTime(post.createdAt)}</Text>
+            {post.updatedAt !== post.createdAt && <Text style={s.meta}> · Đã sửa</Text>}
+            <Text style={s.meta}> · </Text>
             <Feather name={VISIBILITY_ICON[post.visibility] ?? "globe"} size={12} color="#65676b" />
           </View>
         </View>
@@ -134,7 +159,6 @@ export function PostCard({ post, currentUserId }: { post: PostResponse; currentU
         </Pressable>
       </View>
 
-      {/* Nội dung */}
       {!!post.content && (
         <Text style={s.content}>
           {longText ? `${post.content.slice(0, 280)}… ` : post.content}
@@ -142,46 +166,26 @@ export function PostCard({ post, currentUserId }: { post: PostResponse; currentU
         </Text>
       )}
 
-      {/* Ảnh / video */}
-      {first && (
-        <View>
-          {first.type === "IMAGE" ? (
-            <AuthImage path={fileUrl(first.fileId)} style={s.media} />
-          ) : (
-            <View style={[s.media, s.videoBox]}>
-              <Feather name="play-circle" size={56} color="#fff" />
-            </View>
-          )}
-          {media.length > 1 && (
-            <View style={s.moreMedia}>
-              <Text style={s.moreMediaText}>+{media.length - 1}</Text>
-            </View>
-          )}
-        </View>
-      )}
+      <MediaGrid media={post.mediaList ?? []} onPress={openDetail} />
 
-      {/* Thống kê */}
-      {(count > 0 || post.commentCount > 0 || post.shareCount > 0) && (
+      {(post.totalReactions > 0 || post.commentCount > 0) && (
         <View style={s.stats}>
           <View style={s.statsLeft}>
             {shownTop.map((r, i) => (
               <Text key={r.type} style={[s.statEmoji, { marginLeft: i ? -4 : 0 }]}>{r.emoji}</Text>
             ))}
-            {count > 0 && <Text style={s.statText}>{count}</Text>}
+            {post.totalReactions > 0 && <Text style={s.statText}>{post.totalReactions}</Text>}
           </View>
-          <Text style={s.statText}>
-            {post.commentCount > 0 ? `${post.commentCount} bình luận` : ""}
-            {post.commentCount > 0 && post.shareCount > 0 ? " · " : ""}
-            {post.shareCount > 0 ? `${post.shareCount} lượt chia sẻ` : ""}
-          </Text>
+          {post.commentCount > 0 && (
+            <Text style={s.statText} onPress={openComments}>{post.commentCount} bình luận</Text>
+          )}
         </View>
       )}
 
-      {/* Nút hành động */}
       <View style={s.actions}>
         <Pressable
           style={({ pressed }) => [s.action, pressed && s.pressed]}
-          onPress={() => handleReact(myReaction ?? ReactionType.LIKE)}
+          onPress={() => reactWith(post.currentUserReaction ?? ReactionType.LIKE)}
           onLongPress={() => setPicker(true)}
           delayLongPress={250}
         >
@@ -193,10 +197,7 @@ export function PostCard({ post, currentUserId }: { post: PostResponse; currentU
           <Text style={[s.actionText, active && { color: active.color }]}>{active?.label ?? "Thích"}</Text>
         </Pressable>
 
-        <Pressable
-          style={({ pressed }) => [s.action, pressed && s.pressed]}
-          onPress={() => Alert.alert("Bình luận", "Màn bình luận sẽ có ở bước sau.")}
-        >
+        <Pressable style={({ pressed }) => [s.action, pressed && s.pressed]} onPress={openComments}>
           <Feather name="message-circle" size={18} color="#65676b" />
           <Text style={s.actionText}>Bình luận</Text>
         </Pressable>
@@ -207,14 +208,13 @@ export function PostCard({ post, currentUserId }: { post: PostResponse; currentU
         </Pressable>
       </View>
 
-      {/* Thanh chọn cảm xúc (nhấn giữ nút Thích) */}
       {picker && (
         <>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setPicker(false)} />
           <View style={s.picker}>
             {REACTIONS.map((r) => (
-              <Pressable key={r.type} onPress={() => handleReact(r.type)} hitSlop={4}>
-                <Text style={[s.pickerEmoji, myReaction === r.type && s.pickerActive]}>{r.emoji}</Text>
+              <Pressable key={r.type} onPress={() => reactWith(r.type)} hitSlop={4}>
+                <Text style={[s.pickerEmoji, post.currentUserReaction === r.type && s.pickerActive]}>{r.emoji}</Text>
               </Pressable>
             ))}
           </View>
@@ -223,6 +223,8 @@ export function PostCard({ post, currentUserId }: { post: PostResponse; currentU
     </View>
   );
 }
+
+const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 
 const s = StyleSheet.create({
   card: { backgroundColor: "#fff" },
@@ -234,19 +236,26 @@ const s = StyleSheet.create({
   iconBtn: { padding: 4 },
   content: { fontSize: 16, lineHeight: 22, color: "#050505", paddingHorizontal: 12, paddingBottom: 10 },
   more: { color: "#65676b", fontWeight: "600" },
-  media: { width: "100%", aspectRatio: 1, backgroundColor: "#e4e6eb" },
+
+  single: { width: "100%", aspectRatio: 1, backgroundColor: "#e4e6eb" },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 2, backgroundColor: "#fff" },
+  half: { width: "49.7%", aspectRatio: 1, backgroundColor: "#e4e6eb", overflow: "hidden" },
+  wide: { width: "100%", aspectRatio: 2, backgroundColor: "#e4e6eb", overflow: "hidden" },
   videoBox: { backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
-  moreMedia: { position: "absolute", right: 10, bottom: 10, backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
-  moreMediaText: { color: "#fff", fontWeight: "700" },
+  extra: { ...FILL, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
+  extraText: { color: "#fff", fontSize: 30, fontWeight: "800" },
+
   stats: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 12, paddingVertical: 10 },
   statsLeft: { flexDirection: "row", alignItems: "center" },
   statEmoji: { fontSize: 16 },
   statText: { fontSize: 14, color: "#65676b", marginLeft: 4 },
+
   actions: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#ced0d4", marginHorizontal: 12, paddingVertical: 4 },
   action: { flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", paddingVertical: 8, borderRadius: 6 },
   actionEmoji: { fontSize: 17 },
   actionText: { fontSize: 15, fontWeight: "600", color: "#65676b" },
   pressed: { backgroundColor: "#f0f2f5" },
+
   picker: {
     position: "absolute", left: 12, bottom: 52, flexDirection: "row", gap: 6,
     backgroundColor: "#fff", borderRadius: 30, paddingHorizontal: 10, paddingVertical: 6,

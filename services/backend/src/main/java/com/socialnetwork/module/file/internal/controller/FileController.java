@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.UUID;
@@ -44,20 +45,23 @@ public class FileController {
     }
 
     @GetMapping("/{fileId}")
-    public ResponseEntity<Resource> getFile(
-            @PathVariable UUID fileId
-    ) {
+    public ResponseEntity<Resource> getFile(@PathVariable UUID fileId, WebRequest request) {
+        // File không bao giờ đổi nội dung theo id → dùng id làm ETag
+        String etag = "\"" + fileId + "\"";
+        if (request.checkNotModified(etag)) {
+            return null;                                  // Spring tự trả 304
+        }
+
         FileResponse file = fileService.getFile(fileId);
         Resource resource = fileService.load(fileId);
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.getContentType()))
-                .header(
-                        HttpHeaders.CONTENT_DISPOSITION,
-                        "inline; filename=\""
-                                + file.getFileId()
-                                + "\""
-                )
+                .eTag(etag)
+                // private: file cần đăng nhập, không cho proxy/CDN dùng chung bộ nhớ đệm
+                .header(HttpHeaders.CACHE_CONTROL, "private, max-age=31536000, immutable")
+                .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + fileId + "\"")
                 .body(resource);
     }
 }

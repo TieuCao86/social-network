@@ -1,14 +1,22 @@
 // apps/mobile/src/components/ui/AuthImage.tsx
 import { useEffect, useState } from "react";
-import { Image, View, type ImageProps, type StyleProp, type ViewStyle } from "react-native";
+import {
+  Image,
+  View,
+  type ImageProps,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { toAbsoluteUrl } from "@social/shared";
 
 import { API_URL } from "../../api/client";
 import { session } from "../../auth/session";
 
+// Thêm prop
 type Props = Omit<ImageProps, "source"> & {
-  /** Đường dẫn từ backend, ví dụ "/api/files/{id}". null/undefined = chưa có ảnh */
   path?: string | null;
+  /** Hiện thay cho ảnh khi chưa có hoặc tải lỗi */
+  fallback?: React.ReactNode;
 };
 
 /**
@@ -16,7 +24,7 @@ type Props = Omit<ImageProps, "source"> & {
  * → tự gắn header Authorization.
  * Chưa có ảnh hoặc tải lỗi → hiện khối màu nền (style của chính ảnh).
  */
-export function AuthImage({ path, style, ...rest }: Props) {
+export function AuthImage({ path, style, fallback, ...rest }: Props) {
   const [token, setToken] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -34,7 +42,11 @@ export function AuthImage({ path, style, ...rest }: Props) {
   }, [path]);
 
   if (!uri || !token || failed) {
-    return <View style={style as StyleProp<ViewStyle>} />;
+    return fallback ? (
+      <>{fallback}</>
+    ) : (
+      <View style={style as StyleProp<ViewStyle>} />
+    );
   }
 
   return (

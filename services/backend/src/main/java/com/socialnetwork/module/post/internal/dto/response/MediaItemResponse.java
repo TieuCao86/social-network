@@ -19,4 +19,6 @@ public class MediaItemResponse {
     private int sortOrder;
 
     private long reactionCount;
+
+    private String url;
 }

@@ -2,6 +2,7 @@ package com.socialnetwork.module.relationship.api;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -22,4 +23,10 @@ public interface GraphQueryApi {
     RelationshipStatus getRelationshipStatus(UUID currentUserId, UUID targetUserId);
 
     SocialStats getSocialStats(UUID userId);
+
+    /** Id những người userId đang follow. */
+    List<UUID> findFollowingIds(UUID userId);
+
+    /** Id những người chặn userId hoặc bị userId chặn (hai chiều). */
+    Set<UUID> findBlockedUserIds(UUID userId);
 }

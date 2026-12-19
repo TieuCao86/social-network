@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -49,25 +50,6 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     Page<Post> findByAuthorIdInAndStatusOrderByCreatedAtDesc(
             List<UUID> authorIds,
             PostStatus status,
-            Pageable pageable
-    );
-
-    @Query("""
-    SELECT p
-    FROM Post p
-    WHERE p.authorId IN :authorIds
-      AND p.status = :status
-      AND (
-          p.authorId = :currentUserId
-          OR p.visibility <> :privateVisibility
-      )
-    ORDER BY p.createdAt DESC
-    """)
-    Page<Post> findFeedPosts(
-            @Param("authorIds") List<UUID> authorIds,
-            @Param("currentUserId") UUID currentUserId,
-            @Param("status") PostStatus status,
-            @Param("privateVisibility") PostVisibility privateVisibility,
             Pageable pageable
     );
 
@@ -129,5 +111,47 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             UUID authorId,
             PostStatus status,
             Collection<PostVisibility> visibilities
+    );
+
+    @Query("""
+    SELECT p FROM Post p
+    WHERE p.status = :status
+      AND p.authorId NOT IN :blockedIds
+      AND (
+            p.authorId = :me
+         OR (p.authorId IN :friendIds AND p.visibility IN :friendLevels)
+         OR (p.authorId IN :followingIds AND p.visibility = :publicLevel)
+      )
+      AND (p.createdAt < :cTime OR (p.createdAt = :cTime AND p.id < :cId))
+    ORDER BY p.createdAt DESC, p.id DESC
+    """)
+    List<Post> findFeedPage(
+            @Param("status") PostStatus status,
+            @Param("me") UUID me,
+            @Param("friendIds") Collection<UUID> friendIds,
+            @Param("friendLevels") Collection<PostVisibility> friendLevels,
+            @Param("followingIds") Collection<UUID> followingIds,
+            @Param("publicLevel") PostVisibility publicLevel,
+            @Param("blockedIds") Collection<UUID> blockedIds,
+            @Param("cTime") Instant cTime,
+            @Param("cId") UUID cId,
+            Pageable limit
+    );
+
+    @Query("""
+    SELECT p FROM Post p
+    WHERE p.authorId = :authorId
+      AND p.status = :status
+      AND p.visibility IN :levels
+      AND (p.createdAt < :cTime OR (p.createdAt = :cTime AND p.id < :cId))
+    ORDER BY p.createdAt DESC, p.id DESC
+    """)
+    List<Post> findUserPostsPage(
+            @Param("authorId") UUID authorId,
+            @Param("status") PostStatus status,
+            @Param("levels") Collection<PostVisibility> levels,
+            @Param("cTime") Instant cTime,
+            @Param("cId") UUID cId,
+            Pageable limit
     );
 }

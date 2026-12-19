@@ -5,6 +5,7 @@ import { HomePage } from "./pages/HomePage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { SearchPage } from "./pages/SearchPage";
 import { SettingsPage } from "./pages/SettingsPage"
+import { PostDetailPage } from "./pages/PostDetailPage";
 
 function App() {
   return (
@@ -25,6 +26,8 @@ function App() {
         />
 
         <Route path="/settings" element={<SettingsPage />} />
+
+        <Route path="/posts/:id" element={<PostDetailPage />} />
       </Routes>
     </BrowserRouter>
   );

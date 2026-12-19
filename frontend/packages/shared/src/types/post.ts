@@ -31,6 +31,7 @@ export interface PostAuthorResponse {
   username: string;
   fullName: string | null;
   avatarFileId: string | null;
+  avatarUrl: string | null;
 }
 
 export interface MediaItemResponse {
@@ -39,6 +40,13 @@ export interface MediaItemResponse {
   type: MediaType;
   sortOrder: number;
   reactionCount: number;
+  url: string;  
+}
+
+export interface PostUpdateRequest {
+  content?: string;
+  visibility: PostVisibility;
+  mediaList?: PostMediaRequest[];
 }
 
 export interface PostResponse {

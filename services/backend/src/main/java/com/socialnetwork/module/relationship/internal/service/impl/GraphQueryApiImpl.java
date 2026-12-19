@@ -12,9 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -54,5 +52,20 @@ public class GraphQueryApiImpl implements GraphQueryApi {
                 followRepository.countByFollowingId(userId),
                 followRepository.countByFollowerId(userId)
         );
+    }
+
+    @Override
+    public List<UUID> findFollowingIds(UUID userId) {
+        return followRepository.findFollowingIds(userId);
+    }
+
+    @Override
+    public Set<UUID> findBlockedUserIds(UUID userId) {
+        // Cùng query với RelationshipStatusLookupImpl.blockedUserIds:
+        // người mình chặn + người chặn mình (quan hệ BLOCKED, cả hai chiều)
+        return new HashSet<>(friendshipRepository.findFriendIdsByUserIdAndStatus(
+                userId,
+                FriendshipStatus.BLOCKED
+        ));
     }
 }

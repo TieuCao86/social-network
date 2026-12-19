@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -59,4 +60,7 @@ public interface FollowRepository extends JpaRepository<Follow, UUID> {
                 OR f.followingId = :userId
             """)
     int deleteAllInvolving(@Param("userId") UUID userId);
+
+    @Query("SELECT f.followingId FROM Follow f WHERE f.followerId = :userId")
+    List<UUID> findFollowingIds(@Param("userId") UUID userId);
 }

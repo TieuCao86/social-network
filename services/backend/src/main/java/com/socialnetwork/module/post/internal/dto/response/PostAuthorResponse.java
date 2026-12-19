@@ -16,4 +16,6 @@ public class PostAuthorResponse {
     private String fullName;
 
     private UUID avatarFileId;
+
+    private String avatarUrl;
 }

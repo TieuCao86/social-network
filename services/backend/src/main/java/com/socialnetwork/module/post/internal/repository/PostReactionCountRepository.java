@@ -47,4 +47,7 @@ public interface PostReactionCountRepository
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM PostReactionCount c WHERE c.id.postId IN :postIds")
     int deleteAllByPostIdIn(@Param("postIds") Collection<UUID> postIds);
+
+    @Query("SELECT c FROM PostReactionCount c WHERE c.id.postId IN :postIds AND c.reactionCount > 0")
+    List<PostReactionCount> findPositiveByPostIdIn(@Param("postIds") Collection<UUID> postIds);
 }

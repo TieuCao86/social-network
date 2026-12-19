@@ -19,3 +19,9 @@ export interface PageResponse<T> {
     last: boolean;
     empty: boolean;
 }
+
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
+  hasNext: boolean;
+}

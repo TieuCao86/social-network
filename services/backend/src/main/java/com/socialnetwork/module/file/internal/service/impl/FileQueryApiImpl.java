@@ -1,5 +1,7 @@
 package com.socialnetwork.module.file.internal.service.impl;
 
+import com.socialnetwork.common.exception.BusinessException;
+import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.common.util.FileUrls;
 import com.socialnetwork.module.file.api.FileInfo;
 import com.socialnetwork.module.file.api.FileQueryApi;
@@ -9,11 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collection;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -65,5 +63,23 @@ public class FileQueryApiImpl implements FileQueryApi {
                 file.getUploadedBy(),
                 FileUrls.of(file.getId())
         );
+    }
+
+    @Override
+    public Map<UUID, FileInfo> assertOwnedBy(Collection<UUID> fileIds, UUID userId) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            return Map.of();
+        }
+
+        Set<UUID> unique = new HashSet<>(fileIds);
+        Map<UUID, FileInfo> found = findAllByIds(unique);   // 1 query
+
+        boolean ok = found.size() == unique.size()
+                && found.values().stream().allMatch(f -> userId.equals(f.uploadedBy()));
+
+        if (!ok) {
+            throw new BusinessException(ErrorCode.FILE_NOT_OWNED);
+        }
+        return found;
     }
 }
