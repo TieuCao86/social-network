@@ -17,9 +17,12 @@ export const queryKeys = {
 
   relationships: {
     all: ["relationships"] as const,
-
     detail: (userId: string) =>
       [...queryKeys.relationships.all, "detail", userId] as const,
+    lists: () => [...queryKeys.relationships.all, "list"] as const,
+    list: (kind: string) =>
+      [...queryKeys.relationships.all, "list", kind] as const,
+    suggestions: () => [...queryKeys.relationships.all, "suggestions"] as const,
   },
 
   posts: {

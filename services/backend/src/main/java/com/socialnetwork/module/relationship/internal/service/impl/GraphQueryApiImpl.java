@@ -5,6 +5,7 @@ import com.socialnetwork.module.relationship.api.GraphQueryApi;
 import com.socialnetwork.module.relationship.api.RelationshipStatus;
 import com.socialnetwork.module.relationship.api.SocialStats;
 import com.socialnetwork.module.relationship.internal.entity.Friendship;
+import com.socialnetwork.module.relationship.internal.repository.BlockRepository;
 import com.socialnetwork.module.relationship.internal.repository.FollowRepository;
 import com.socialnetwork.module.relationship.internal.repository.FriendshipRepository;
 import com.socialnetwork.module.relationship.internal.service.RelationshipService;
@@ -21,6 +22,8 @@ public class GraphQueryApiImpl implements GraphQueryApi {
 
     private final FriendshipRepository friendshipRepository;
     private final FollowRepository followRepository;
+    private final BlockRepository blockRepository;
+
     private final RelationshipService relationshipService;
 
     @Override
@@ -28,8 +31,16 @@ public class GraphQueryApiImpl implements GraphQueryApi {
         if (userA == null || userB == null || userA.equals(userB)) {
             return Optional.empty();
         }
-        return friendshipRepository.findBetween(userA, userB)
-                .map(Friendship::getStatus);
+        // Có chặn (bất kỳ chiều nào) → BLOCKED, để PostAccessPolicy vẫn ẩn bài như cũ
+        if (blockRepository.existsBetween(userA, userB)) {
+            return Optional.of(FriendshipStatus.BLOCKED);
+        }
+        return friendshipRepository.findBetween(userA, userB).map(Friendship::getStatus);
+    }
+
+    @Override
+    public Set<UUID> findBlockedUserIds(UUID userId) {
+        return new HashSet<>(blockRepository.findBlockedEitherWay(userId));
     }
 
     @Override
@@ -59,13 +70,4 @@ public class GraphQueryApiImpl implements GraphQueryApi {
         return followRepository.findFollowingIds(userId);
     }
 
-    @Override
-    public Set<UUID> findBlockedUserIds(UUID userId) {
-        // Cùng query với RelationshipStatusLookupImpl.blockedUserIds:
-        // người mình chặn + người chặn mình (quan hệ BLOCKED, cả hai chiều)
-        return new HashSet<>(friendshipRepository.findFriendIdsByUserIdAndStatus(
-                userId,
-                FriendshipStatus.BLOCKED
-        ));
-    }
 }

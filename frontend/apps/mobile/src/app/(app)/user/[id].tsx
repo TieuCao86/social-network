@@ -11,14 +11,24 @@ export default function UserProfileScreen() {
   return (
     <>
       <Stack.Screen
-        options={{ headerShown: true, title: data?.fullName || data?.username || "" }}
+        options={{
+          headerShown: true,
+          title: data?.fullName || data?.username || "",
+        }}
       />
       <ProfileView
         data={data}
         isLoading={isLoading}
         refreshing={isRefetching}
         onRefresh={refetch}
-        actions={data && <RelationshipActions userId={data.userId} status={data.relationshipStatus} />}
+        actions={
+          data && (
+            <RelationshipActions
+              userId={data.userId}
+              name={data.fullName || data.username}
+            />
+          )
+        }
       />
     </>
   );

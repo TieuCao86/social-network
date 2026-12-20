@@ -1,6 +1,7 @@
 package com.socialnetwork.module.relationship.internal.service.impl;
 
 import com.socialnetwork.module.relationship.api.FriendshipStatus;
+import com.socialnetwork.module.relationship.internal.repository.BlockRepository;
 import com.socialnetwork.module.relationship.internal.repository.FriendshipRepository;
 import com.socialnetwork.module.relationship.internal.service.RelationshipService;
 import com.socialnetwork.module.user.api.RelationshipStatusLookup;
@@ -17,7 +18,7 @@ import java.util.UUID;
 public class RelationshipStatusLookupImpl implements RelationshipStatusLookup {
 
     private final RelationshipService relationshipService;
-    private final FriendshipRepository friendshipRepository;
+    private final BlockRepository blockRepository;
 
     @Override
     public String statusBetween(UUID currentUserId, UUID targetUserId) {
@@ -26,9 +27,6 @@ public class RelationshipStatusLookupImpl implements RelationshipStatusLookup {
 
     @Override
     public Set<UUID> blockedUserIds(UUID userId) {
-        return new HashSet<>(friendshipRepository.findFriendIdsByUserIdAndStatus(
-                userId,
-                FriendshipStatus.BLOCKED
-        ));
+        return new HashSet<>(blockRepository.findBlockedEitherWay(userId));
     }
 }

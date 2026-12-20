@@ -1,12 +1,18 @@
 package com.socialnetwork.module.relationship.internal.controller;
 
+import com.socialnetwork.common.exception.BusinessException;
+import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.common.response.ApiResponse;
 import com.socialnetwork.common.security.CustomUserDetails;
 import com.socialnetwork.module.relationship.internal.dto.response.FollowResponse;
+import com.socialnetwork.module.relationship.internal.dto.response.UserCardResponse;
 import com.socialnetwork.module.relationship.internal.service.FollowService;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -21,173 +27,87 @@ public class FollowController {
     private final FollowService followService;
 
     // ============================================================
-    // FOLLOW
+    // ACTIONS
     // ============================================================
 
-    /**
-     * Theo dõi người dùng
-     * POST /api/relationships/follows/{targetUserId}
-     */
+    /** POST /api/relationships/follows/{targetUserId} */
     @PostMapping("/{targetUserId}")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<FollowResponse> follow(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        FollowResponse response =
-                followService.follow(
-                        currentUserId,
-                        targetUserId
-                );
-
-        return ApiResponse.success(
-                "Theo dõi người dùng thành công.",
-                response
-        );
+        FollowResponse response = followService.follow(requireUser(userDetails), targetUserId);
+        return ApiResponse.success("Theo dõi người dùng thành công.", response);
     }
 
-    // ============================================================
-    // UNFOLLOW
-    // ============================================================
-
-    /**
-     * Bỏ theo dõi người dùng
-     * DELETE /api/relationships/follows/{targetUserId}
-     */
+    /** DELETE /api/relationships/follows/{targetUserId} */
     @DeleteMapping("/{targetUserId}")
-    @ResponseStatus(HttpStatus.OK)
     public ApiResponse<Void> unfollow(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        followService.unfollow(
-                currentUserId,
-                targetUserId
-        );
-
-        return ApiResponse.success(
-                "Đã bỏ theo dõi người dùng."
-        );
+        followService.unfollow(requireUser(userDetails), targetUserId);
+        return ApiResponse.success("Đã bỏ theo dõi người dùng.");
     }
 
-    // ============================================================
-    // CHECK FOLLOWING
-    // ============================================================
-
-    /**
-     * Kiểm tra current user có đang follow target user không
-     * GET /api/relationships/follows/{targetUserId}/status
-     */
+    /** GET /api/relationships/follows/{targetUserId}/status */
     @GetMapping("/{targetUserId}/status")
-    @ResponseStatus(HttpStatus.OK)
     public ApiResponse<Boolean> isFollowing(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        boolean following =
-                followService.isFollowing(
-                        currentUserId,
-                        targetUserId
-                );
-
-        return ApiResponse.success(following);
+        return ApiResponse.success(followService.isFollowing(requireUser(userDetails), targetUserId));
     }
 
     // ============================================================
-    // GET FOLLOWING
+    // LISTS (thẻ người dùng)
     // ============================================================
 
-    /**
-     * Lấy danh sách người mình đang follow
-     * GET /api/relationships/follows/following?page=0&size=20
-     */
+    /** GET /api/relationships/follows/following?page=0&size=20 — người mình đang theo dõi */
     @GetMapping("/following")
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Page<FollowResponse>> getFollowing(
+    public ApiResponse<Page<UserCardResponse>> getFollowing(
             @AuthenticationPrincipal CustomUserDetails userDetails,
+            @ParameterObject
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
             Pageable pageable
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        Page<FollowResponse> response =
-                followService.getFollowing(
-                        currentUserId,
-                        pageable
-                );
-
-        return ApiResponse.success(response);
+        return ApiResponse.success(followService.getFollowing(requireUser(userDetails), pageable));
     }
 
-    // ============================================================
-    // GET FOLLOWERS
-    // ============================================================
-
-    /**
-     * Lấy danh sách người đang follow mình
-     * GET /api/relationships/follows/followers?page=0&size=20
-     */
+    /** GET /api/relationships/follows/followers?page=0&size=20 — người đang theo dõi mình */
     @GetMapping("/followers")
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Page<FollowResponse>> getFollowers(
+    public ApiResponse<Page<UserCardResponse>> getFollowers(
             @AuthenticationPrincipal CustomUserDetails userDetails,
+            @ParameterObject
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
             Pageable pageable
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        Page<FollowResponse> response =
-                followService.getFollowers(
-                        currentUserId,
-                        pageable
-                );
-
-        return ApiResponse.success(response);
+        return ApiResponse.success(followService.getFollowers(requireUser(userDetails), pageable));
     }
 
     // ============================================================
-    // COUNT FOLLOWING
+    // COUNT
     // ============================================================
 
-    /**
-     * Đếm số người mình đang follow
-     * GET /api/relationships/follows/following/count
-     */
+    /** GET /api/relationships/follows/following/count */
     @GetMapping("/following/count")
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Long> countFollowing(
-            @AuthenticationPrincipal CustomUserDetails userDetails
-    ) {
-        UUID currentUserId = userDetails.getUserId();
+    public ApiResponse<Long> countFollowing(@AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ApiResponse.success(followService.countFollowing(requireUser(userDetails)));
+    }
 
-        long count =
-                followService.countFollowing(currentUserId);
-
-        return ApiResponse.success(count);
+    /** GET /api/relationships/follows/followers/count */
+    @GetMapping("/followers/count")
+    public ApiResponse<Long> countFollowers(@AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ApiResponse.success(followService.countFollowers(requireUser(userDetails)));
     }
 
     // ============================================================
-    // COUNT FOLLOWERS
-    // ============================================================
 
-    /**
-     * Đếm số người đang follow mình
-     * GET /api/relationships/follows/followers/count
-     */
-    @GetMapping("/followers/count")
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Long> countFollowers(
-            @AuthenticationPrincipal CustomUserDetails userDetails
-    ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        long count =
-                followService.countFollowers(currentUserId);
-
-        return ApiResponse.success(count);
+    private static UUID requireUser(CustomUserDetails userDetails) {
+        if (userDetails == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        return userDetails.getUserId();
     }
 }

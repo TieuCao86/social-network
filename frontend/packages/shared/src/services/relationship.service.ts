@@ -3,7 +3,20 @@ import type {
   RelationshipResponse,
   FriendshipResponse,
   FollowResponse,
+  RelationList,
+  UserCard,
 } from "../types/relationship";
+import { unwrap, unwrapVoid } from "../api/unwrap";
+import type { PageResponse } from "../types/api";
+
+const LIST_URL: Record<RelationList, string> = {
+  friends: "/api/relationships/friends",
+  received: "/api/relationships/friends/requests/received",
+  sent: "/api/relationships/friends/requests/sent",
+  followers: "/api/relationships/follows/followers",
+  following: "/api/relationships/follows/following",
+  blocked: "/api/relationships/blocks",
+};
 
 export const createRelationshipService = (client: ApiClient) => ({
   // ============================================================
@@ -109,4 +122,16 @@ export const createRelationshipService = (client: ApiClient) => ({
       throw new Error(res.message || "Không thể bỏ theo dõi người dùng");
     }
   },
+
+   getList: (kind: RelationList, page = 0, size = 20) =>
+    unwrap(client.get<PageResponse<UserCard>>(LIST_URL[kind], { params: { page, size } })),
+
+  getSuggestions: (limit = 20) =>
+    unwrap(client.get<UserCard[]>("/api/relationships/suggestions", { params: { limit } })),
+
+  block: (userId: string) =>
+    unwrapVoid(client.post<null>(`/api/relationships/blocks/${userId}`), "Không thể chặn"),
+
+  unblock: (userId: string) =>
+    unwrapVoid(client.delete<null>(`/api/relationships/blocks/${userId}`), "Không thể bỏ chặn"),
 });

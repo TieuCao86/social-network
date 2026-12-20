@@ -1,80 +1,103 @@
 import type { ComponentProps } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useQueryClient } from "@tanstack/react-query";
-import { getErrorMessage, queryKeys, type RelationshipStatus } from "@social/shared";
+import { getErrorMessage } from "@social/shared";
 
 import { relationship } from "../../api/client";
 
 const BRAND = "#0d9488";
 type IconName = ComponentProps<typeof Feather>["name"];
 
-type Props = { userId: string; status?: RelationshipStatus | null };
+type Props = { userId: string; name?: string };
 
-export function RelationshipActions({ userId, status }: Props) {
-  const qc = useQueryClient();
+export function RelationshipActions({ userId, name = "người này" }: Props) {
+  const { data: r } = relationship.useRelationship(userId);
+  const a = relationship.useRelationshipActions();
+  const busy = Object.values(a).some((m) => m.isPending);
 
-  const send = relationship.useSendFriendRequest();
-  const accept = relationship.useAcceptFriendRequest();
-  const reject = relationship.useRejectFriendRequest();
-  const cancel = relationship.useCancelFriendRequest();
-  const unfriend = relationship.useUnfriend();
-  const follow = relationship.useFollow();
-  const unfollow = relationship.useUnfollow();
+  const opts = { onError: (err: unknown) => Alert.alert("Lỗi", getErrorMessage(err)) };
 
-  const busy = [send, accept, reject, cancel, unfriend, follow, unfollow].some((m) => m.isPending);
+  if (!r) {
+    return (
+      <View style={s.row}>
+        <View style={[s.primary, s.outline, s.dim]} />
+      </View>
+    );
+  }
 
-  const opts = {
-    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.profiles.all }),
-    onError: (err: unknown) => Alert.alert("Lỗi", getErrorMessage(err)),
-  };
+  if (r.blocking) {
+    return (
+      <View style={s.row}>
+        <Pressable
+          disabled={busy}
+          onPress={() =>
+            Alert.alert("Bỏ chặn", `Bỏ chặn ${name}?`, [
+              { text: "Không", style: "cancel" },
+              { text: "Bỏ chặn", onPress: () => a.unblock.mutate(userId, opts) },
+            ])
+          }
+          style={({ pressed }) => [s.primary, s.outline, (pressed || busy) && s.dim]}
+        >
+          <Feather name="slash" size={16} color="#050505" />
+          <Text style={s.outlineText}>Bỏ chặn</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
-  const st = status ?? "NONE";
-  const isFollowing = st === "FOLLOWING" || st === "FOLLOWING_EACH_OTHER";
+  if (r.blockedBy) {
+    return <Text style={s.note}>Bạn không thể tương tác với người này.</Text>;
+  }
 
   // ----- Nút chính -----
   let primary: { label: string; icon: IconName; filled: boolean; onPress: () => void };
 
-  switch (st) {
-    case "FRIENDS":
-      primary = {
-        label: "Bạn bè", icon: "user-check", filled: false,
-        onPress: () => Alert.alert("Bạn bè", undefined, [
-          { text: "Hủy kết bạn", style: "destructive", onPress: () => unfriend.mutate(userId, opts) },
+  if (r.friend) {
+    primary = {
+      label: "Bạn bè",
+      icon: "user-check",
+      filled: false,
+      onPress: () =>
+        Alert.alert("Bạn bè", undefined, [
+          { text: "Hủy kết bạn", style: "destructive", onPress: () => a.unfriend.mutate(userId, opts) },
           { text: "Đóng", style: "cancel" },
         ]),
-      };
-      break;
-
-    case "REQUEST_SENT":
-      primary = { label: "Hủy lời mời", icon: "user-x", filled: false, onPress: () => cancel.mutate(userId, opts) };
-      break;
-
-    case "REQUEST_RECEIVED":
-      primary = {
-        label: "Phản hồi", icon: "user-plus", filled: true,
-        onPress: () => Alert.alert("Lời mời kết bạn", undefined, [
-          { text: "Xác nhận", onPress: () => accept.mutate(userId, opts) },
-          { text: "Xóa lời mời", style: "destructive", onPress: () => reject.mutate(userId, opts) },
+    };
+  } else if (r.requestReceived) {
+    primary = {
+      label: "Phản hồi",
+      icon: "user-plus",
+      filled: true,
+      onPress: () =>
+        Alert.alert("Lời mời kết bạn", undefined, [
+          { text: "Xác nhận", onPress: () => a.accept.mutate(userId, opts) },
+          { text: "Xóa lời mời", style: "destructive", onPress: () => a.reject.mutate(userId, opts) },
           { text: "Đóng", style: "cancel" },
         ]),
-      };
-      break;
-
-    default: // NONE, FOLLOWING, FOLLOWED_BY, FOLLOWING_EACH_OTHER
-      primary = { label: "Thêm bạn bè", icon: "user-plus", filled: true, onPress: () => send.mutate(userId, opts) };
+    };
+  } else if (r.requestSent) {
+    primary = { label: "Hủy lời mời", icon: "user-x", filled: false, onPress: () => a.cancel.mutate(userId, opts) };
+  } else {
+    primary = { label: "Thêm bạn bè", icon: "user-plus", filled: true, onPress: () => a.send.mutate(userId, opts) };
   }
 
-  // ----- Menu "…" -----
+  // ----- Menu "…": theo dõi + chặn -----
   const openMore = () => {
-    const followOption =
-      st === "FRIENDS" || st === "REQUEST_SENT" || st === "REQUEST_RECEIVED"
-        ? []
-        : isFollowing
-          ? [{ text: "Bỏ theo dõi", style: "destructive" as const, onPress: () => unfollow.mutate(userId, opts) }]
-          : [{ text: st === "FOLLOWED_BY" ? "Theo dõi lại" : "Theo dõi", onPress: () => follow.mutate(userId, opts) }];
+    const followOption = r.following
+      ? { text: "Bỏ theo dõi", onPress: () => a.unfollow.mutate(userId, opts) }
+      : { text: r.followedBy ? "Theo dõi lại" : "Theo dõi", onPress: () => a.follow.mutate(userId, opts) };
 
-    Alert.alert("Tùy chọn", undefined, [...followOption, { text: "Đóng", style: "cancel" }]);
+    const confirmBlock = () =>
+      Alert.alert(`Chặn ${name}?`, "Hai bạn sẽ hủy kết bạn, bỏ theo dõi nhau và không thấy bài viết của nhau.", [
+        { text: "Không", style: "cancel" },
+        { text: "Chặn", style: "destructive", onPress: () => a.block.mutate(userId, opts) },
+      ]);
+
+    Alert.alert("Tùy chọn", r.mutualFriendCount > 0 ? `${r.mutualFriendCount} bạn chung` : undefined, [
+      followOption,
+      { text: "Chặn", style: "destructive", onPress: confirmBlock },
+      { text: "Đóng", style: "cancel" },
+    ]);
   };
 
   return (
@@ -88,7 +111,10 @@ export function RelationshipActions({ userId, status }: Props) {
         <Text style={primary.filled ? s.filledText : s.outlineText}>{primary.label}</Text>
       </Pressable>
 
-      <Pressable style={({ pressed }) => [s.square, pressed && s.dim]} onPress={() => Alert.alert("Nhắn tin", "Tính năng sắp có.")}>
+      <Pressable
+        style={({ pressed }) => [s.square, pressed && s.dim]}
+        onPress={() => Alert.alert("Nhắn tin", "Tính năng sắp có.")}
+      >
         <Feather name="message-circle" size={18} color="#050505" />
       </Pressable>
 
@@ -108,4 +134,5 @@ const s = StyleSheet.create({
   outlineText: { color: "#050505", fontWeight: "700", fontSize: 15 },
   square: { width: 44, height: 38, borderRadius: 8, backgroundColor: "#e4e6eb", alignItems: "center", justifyContent: "center" },
   dim: { opacity: 0.6 },
+  note: { flex: 1, color: "#65676b", fontSize: 14, paddingVertical: 8 },
 });

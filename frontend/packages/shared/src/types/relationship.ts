@@ -5,9 +5,27 @@ export type FriendshipStatus =
   | "ACCEPTED"
   | "BLOCKED";
 
+export interface UserCard {
+  userId: string;
+  username: string;
+  fullName: string | null;
+  avatarUrl: string | null;
+  mutualFriendCount: number;
+  since: string | null;
+}
+
+// Thay RelationshipResponse cũ
 export interface RelationshipResponse {
   userId: string;
   relationshipStatus: RelationshipStatus;
+  friend: boolean;
+  requestSent: boolean;
+  requestReceived: boolean;
+  following: boolean;
+  followedBy: boolean;
+  blocking: boolean;
+  blockedBy: boolean;
+  mutualFriendCount: number;
 }
 
 export interface FriendshipResponse {
@@ -26,3 +44,5 @@ export interface FollowResponse {
   createdAt: string;
   updatedAt: string;
 }
+
+export type RelationList = "friends" | "received" | "sent" | "followers" | "following" | "blocked";

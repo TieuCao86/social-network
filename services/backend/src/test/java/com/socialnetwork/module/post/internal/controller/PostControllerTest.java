@@ -1,8 +1,9 @@
 package com.socialnetwork.module.post.internal.controller;
 
-import com.socialnetwork.support.TestPrincipals;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.socialnetwork.common.security.CustomUserDetails;
+import com.socialnetwork.module.file.internal.entity.FileEntity;
+import com.socialnetwork.module.file.internal.repository.FileRepository;
 import com.socialnetwork.module.post.internal.dto.request.PostCreateRequest;
 import com.socialnetwork.module.post.internal.dto.request.PostMediaRequest;
 import com.socialnetwork.module.post.internal.entity.Post;
@@ -10,10 +11,11 @@ import com.socialnetwork.module.post.internal.entity.enums.PostStatus;
 import com.socialnetwork.module.post.internal.entity.enums.PostVisibility;
 import com.socialnetwork.module.post.internal.repository.PostMediaRepository;
 import com.socialnetwork.module.post.internal.repository.PostRepository;
-import com.socialnetwork.module.user.internal.entity.User;
 import com.socialnetwork.module.user.api.UserRole;
 import com.socialnetwork.module.user.api.UserStatus;
+import com.socialnetwork.module.user.internal.entity.User;
 import com.socialnetwork.module.user.internal.repository.UserRepository;
+import com.socialnetwork.support.TestPrincipals;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,20 +42,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Transactional // Tự động Rollback DB sau mỗi testcase
 class PostControllerTest {
 
-    @Autowired
-    private MockMvc mockMvc;
-
-    @Autowired
-    private ObjectMapper objectMapper;
-
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private PostRepository postRepository;
-
-    @Autowired
-    private PostMediaRepository postMediaRepository;
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private UserRepository userRepository;
+    @Autowired private PostRepository postRepository;
+    @Autowired private PostMediaRepository postMediaRepository;
+    @Autowired private FileRepository fileRepository;
 
     private User author;
     private User otherUser;
@@ -64,56 +58,101 @@ class PostControllerTest {
     void setUp() {
         postMediaRepository.deleteAll();
         postRepository.deleteAll();
+        fileRepository.deleteAll();
         userRepository.deleteAll();
 
-        // 1. Tạo Tác giả bài viết
-        author = User.builder()
+        author = userRepository.saveAndFlush(User.builder()
                 .username("post_author")
                 .email("author@example.com")
                 .passwordHash("hashed_password")
                 .status(UserStatus.ACTIVE)
                 .role(UserRole.USER)
-                .build();
-        author = userRepository.saveAndFlush(author);
+                .build());
         authorDetails = TestPrincipals.of(author);
 
-        // 2. Tạo User khác (dùng cho testcase check quyền xóa)
-        otherUser = User.builder()
+        otherUser = userRepository.saveAndFlush(User.builder()
                 .username("other_user")
                 .email("other@example.com")
                 .passwordHash("hashed_password")
                 .status(UserStatus.ACTIVE)
                 .role(UserRole.USER)
-                .build();
-        otherUser = userRepository.saveAndFlush(otherUser);
+                .build());
         otherUserDetails = TestPrincipals.of(otherUser);
     }
 
+    /** File ảnh thật trong DB, do `owner` upload. */
+    private FileEntity imageOwnedBy(User owner) {
+        return fileRepository.saveAndFlush(FileEntity.builder()
+                .originalName("photo.jpg")
+                .storedName(UUID.randomUUID() + ".jpg")
+                .contentType("image/jpeg")
+                .sizeBytes(1024)
+                .storagePath("test/" + UUID.randomUUID() + ".jpg")
+                .uploadedBy(owner.getId())
+                .build());
+    }
+
+    private static PostCreateRequest requestWithImage(String content, UUID fileId) {
+        PostMediaRequest media = new PostMediaRequest();
+        media.setFileId(fileId);
+        media.setType(com.socialnetwork.module.file.api.MediaType.IMAGE);
+
+        PostCreateRequest request = new PostCreateRequest();
+        request.setContent(content);
+        request.setVisibility(PostVisibility.PUBLIC);
+        request.setMediaList(List.of(media));
+        return request;
+    }
+
     // =======================================================
-    // 1. TEST POST /api/posts (TẠO BÀI VIẾT)
+    // 1. POST /api/posts (TẠO BÀI VIẾT)
     // =======================================================
 
     @Test
-    @DisplayName("POST /api/posts - Tạo bài viết thành công (Text + Media)")
+    @DisplayName("POST /api/posts - Tạo bài viết thành công (Text + ảnh của chính mình)")
     void createPost_Success() throws Exception {
-        PostMediaRequest mediaRequest = new PostMediaRequest();
-        mediaRequest.setFileId(UUID.randomUUID());
-        mediaRequest.setType(com.socialnetwork.module.file.api.MediaType.IMAGE);
-
-        PostCreateRequest request = new PostCreateRequest();
-        request.setContent("Xin chào mạng xã hội!");
-        request.setVisibility(PostVisibility.PUBLIC);
-        request.setMediaList(List.of(mediaRequest));
+        FileEntity file = imageOwnedBy(author);
 
         mockMvc.perform(post("/api/posts")
                         .with(user(authorDetails))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(
+                                requestWithImage("Xin chào mạng xã hội!", file.getId()))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.content").value("Xin chào mạng xã hội!"))
                 .andExpect(jsonPath("$.data.mediaList", hasSize(1)))
-                .andExpect(jsonPath("$.data.mediaList[0].fileId").value(mediaRequest.getFileId().toString()));
+                .andExpect(jsonPath("$.data.mediaList[0].fileId").value(file.getId().toString()))
+                .andExpect(jsonPath("$.data.author.username").value("post_author"));
+    }
+
+    @Test
+    @DisplayName("POST /api/posts - Gắn file của người khác -> 403, không tạo bài")
+    void createPost_FileOfOtherUser_Forbidden() throws Exception {
+        FileEntity othersFile = imageOwnedBy(otherUser);
+
+        mockMvc.perform(post("/api/posts")
+                        .with(user(authorDetails))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                requestWithImage("Ảnh mượn", othersFile.getId()))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false));
+
+        assertEquals(0, postRepository.count());
+    }
+
+    @Test
+    @DisplayName("POST /api/posts - File không tồn tại -> 403")
+    void createPost_UnknownFile_Forbidden() throws Exception {
+        mockMvc.perform(post("/api/posts")
+                        .with(user(authorDetails))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                requestWithImage("File ma", UUID.randomUUID()))))
+                .andExpect(status().isForbidden());
+
+        assertEquals(0, postRepository.count());
     }
 
     @Test
@@ -133,12 +172,10 @@ class PostControllerTest {
     @Test
     @DisplayName("POST /api/posts - Bắt lỗi khi bài viết trống cả Content lẫn Media")
     void createPost_EmptyContentAndMedia_ShouldReturnBadRequest() throws Exception {
-        PostCreateRequest request = new PostCreateRequest();
-
         mockMvc.perform(post("/api/posts")
                         .with(user(authorDetails))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(new PostCreateRequest())))
                 .andExpect(status().isBadRequest());
     }
 
@@ -155,7 +192,7 @@ class PostControllerTest {
     }
 
     // =======================================================
-    // 2. TEST GET /api/posts/{id} (LẤY CHI TIẾT)
+    // 2. GET /api/posts/{id} (LẤY CHI TIẾT)
     // =======================================================
 
     @Test
@@ -182,34 +219,66 @@ class PostControllerTest {
     }
 
     // =======================================================
-    // 3. TEST GET /api/posts/user/{authorId} (LẤY THEO USER)
+    // 3. GET /api/posts/user/{authorId} (CURSOR)
     // =======================================================
 
     @Test
-    @DisplayName("GET /api/posts/user/{authorId} - Lấy danh sách bài viết phân trang")
+    @DisplayName("GET /api/posts/user/{authorId} - Cursor, khách chỉ thấy bài công khai")
     void getUserPosts_Success() throws Exception {
+        for (String content : List.of("Bài 1", "Bài 2")) {
+            postRepository.saveAndFlush(Post.builder()
+                    .authorId(author.getId())
+                    .content(content)
+                    .visibility(PostVisibility.PUBLIC)
+                    .status(PostStatus.ACTIVE)
+                    .build());
+        }
         postRepository.saveAndFlush(Post.builder()
                 .authorId(author.getId())
-                .content("Bài 1")
-                .status(PostStatus.ACTIVE)
-                .build());
-
-        postRepository.saveAndFlush(Post.builder()
-                .authorId(author.getId())
-                .content("Bài 2")
+                .content("Bài chỉ bạn bè")
+                .visibility(PostVisibility.FRIENDS)
                 .status(PostStatus.ACTIVE)
                 .build());
 
         mockMvc.perform(get("/api/posts/user/{authorId}", author.getId())
-                        .param("page", "0")
                         .param("size", "10"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.content", hasSize(2)))
-                .andExpect(jsonPath("$.data.totalElements").value(2));
+                .andExpect(jsonPath("$.data.items", hasSize(2)))
+                .andExpect(jsonPath("$.data.hasNext").value(false))
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("GET /api/posts/user/{authorId} - size=1 -> có nextCursor, trang 2 lấy bài còn lại")
+    void getUserPosts_CursorPaging() throws Exception {
+        for (String content : List.of("Bài 1", "Bài 2")) {
+            postRepository.saveAndFlush(Post.builder()
+                    .authorId(author.getId())
+                    .content(content)
+                    .visibility(PostVisibility.PUBLIC)
+                    .status(PostStatus.ACTIVE)
+                    .build());
+        }
+
+        String body = mockMvc.perform(get("/api/posts/user/{authorId}", author.getId())
+                        .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items", hasSize(1)))
+                .andExpect(jsonPath("$.data.hasNext").value(true))
+                .andReturn().getResponse().getContentAsString();
+
+        String cursor = objectMapper.readTree(body).at("/data/nextCursor").asText();
+
+        mockMvc.perform(get("/api/posts/user/{authorId}", author.getId())
+                        .param("size", "1")
+                        .param("cursor", cursor))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items", hasSize(1)))
+                .andExpect(jsonPath("$.data.hasNext").value(false));
     }
 
     // =======================================================
-    // 4. TEST DELETE /api/posts/{id} (XÓA BÀI VIẾT)
+    // 4. DELETE /api/posts/{id} (XÓA BÀI VIẾT)
     // =======================================================
 
     @Test

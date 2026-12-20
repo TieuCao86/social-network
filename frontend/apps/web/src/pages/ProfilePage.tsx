@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
 import {
   Plus,
   Pencil,
@@ -8,7 +7,6 @@ import {
   Home,
   Globe,
   Cake,
-  User,
   Briefcase,
   GraduationCap,
   Video,
@@ -18,30 +16,22 @@ import {
   Settings,
   ChevronDown,
 } from "lucide-react";
+import { useInfiniteScroll } from "@social/shared";
 
-import {
-  getRelationshipText,
-  queryKeys,
-  useInfiniteScroll,
-  type RelationshipStatus,
-} from "@social/shared";
-
-import { auth, post, profile, relationship } from "../api/client";
+import { auth, post, profile } from "../api/client";
 import { Avatar } from "../components/ui/Avatar";
-
 import { PostCard } from "../components/post/PostCard";
 import { Navbar } from "../components/ui/Navbar";
 import { ProfileCover } from "../components/profile/ProfileCover";
 import { ChangeImageButton } from "../components/profile/ChangeImageButton";
 import { EditProfileModal } from "../components/profile/EditProfileModal";
+import { ProfileRelationButtons } from "../components/profile/ProfileRelationButtons";
 
 export function ProfilePage() {
   const [activeTab, setActiveTab] = useState("");
   const [editing, setEditing] = useState(false);
 
   const { userId } = useParams<{ userId: string }>();
-  const queryClient = useQueryClient();
-
   const { data: currentUser } = auth.useMe();
 
   // Mở /profile/<id của chính mình> thì cũng coi là trang của mình
@@ -51,52 +41,6 @@ export function ProfilePage() {
   const mine = profile.useMyProfile();
   const other = profile.useProfile(viewingOther ? userId : undefined);
   const { data: p, isLoading, isError } = viewingOther ? other : mine;
-
-  // ===== Quan hệ =====
-  const sendFriendRequest = relationship.useSendFriendRequest();
-  const acceptFriendRequest = relationship.useAcceptFriendRequest();
-  const rejectFriendRequest = relationship.useRejectFriendRequest();
-  const cancelFriendRequest = relationship.useCancelFriendRequest();
-  const unfriend = relationship.useUnfriend();
-  const follow = relationship.useFollow();
-  const unfollow = relationship.useUnfollow();
-
-  const relationshipStatus: RelationshipStatus | null =
-    p?.relationshipStatus ?? null;
-
-  const relationshipBusy =
-    sendFriendRequest.isPending ||
-    acceptFriendRequest.isPending ||
-    rejectFriendRequest.isPending ||
-    cancelFriendRequest.isPending ||
-    unfriend.isPending ||
-    follow.isPending ||
-    unfollow.isPending;
-
-  // Sau mỗi thao tác: tải lại hồ sơ để nút + số bạn bè/follower cập nhật
-  const refreshProfile = () =>
-    queryClient.invalidateQueries({ queryKey: queryKeys.profiles.all });
-
-  const handleRelationshipAction = (
-    targetUserId: string,
-    status: RelationshipStatus | null,
-  ) => {
-    const opts = { onSettled: refreshProfile };
-
-    const actionMap: Partial<Record<RelationshipStatus, () => void>> = {
-      FRIENDS: () => unfriend.mutate(targetUserId, opts),
-      REQUEST_SENT: () => cancelFriendRequest.mutate(targetUserId, opts),
-      REQUEST_RECEIVED: () => acceptFriendRequest.mutate(targetUserId, opts),
-      FOLLOWING: () => unfollow.mutate(targetUserId, opts),
-      FOLLOWING_EACH_OTHER: () => unfollow.mutate(targetUserId, opts),
-      FOLLOWED_BY: () => follow.mutate(targetUserId, opts),
-    };
-
-    const run =
-      (status && actionMap[status]) ||
-      (() => sendFriendRequest.mutate(targetUserId, opts));
-    run();
-  };
 
   // ===== Bài viết =====
   const {
@@ -120,9 +64,7 @@ export function ProfilePage() {
     return (
       <div className="min-h-screen bg-slate-100">
         <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
-        <div className="p-8 text-center text-gray-500">
-          Đang tải trang cá nhân...
-        </div>
+        <div className="p-8 text-center text-gray-500">Đang tải trang cá nhân...</div>
       </div>
     );
   }
@@ -139,6 +81,16 @@ export function ProfilePage() {
   }
 
   const displayName = p.fullName || p.username;
+
+  /** Trang của mình: số đếm bấm được, mở đúng tab trong /friends */
+  const countLink = (to: string, text: string) =>
+    p.self ? (
+      <Link to={to} className="hover:underline">
+        {text}
+      </Link>
+    ) : (
+      <span>{text}</span>
+    );
 
   return (
     <div className="min-h-screen w-full bg-slate-100 flex flex-col text-gray-800 relative">
@@ -164,13 +116,12 @@ export function ProfilePage() {
               </div>
 
               <div className="text-center md:text-left mb-2">
-                <h1 className="text-2xl font-bold text-gray-900">
-                  {displayName}
-                </h1>
+                <h1 className="text-2xl font-bold text-gray-900">{displayName}</h1>
 
                 <p className="text-gray-600 text-sm font-semibold">
-                  {p.friendCount} người bạn · {p.followerCount} người theo dõi ·{" "}
-                  {p.followingCount} đang theo dõi
+                  {countLink("/friends", `${p.friendCount} người bạn`)} ·{" "}
+                  {countLink("/friends/followers", `${p.followerCount} người theo dõi`)} ·{" "}
+                  {countLink("/friends/following", `${p.followingCount} đang theo dõi`)}
                 </p>
 
                 {p.bio && <p className="text-gray-600 text-sm mt-1">{p.bio}</p>}
@@ -180,40 +131,7 @@ export function ProfilePage() {
             {/* Action Buttons */}
             <div className="flex space-x-2 mt-4 md:mt-0">
               {!p.self ? (
-                <>
-                  <button
-                    onClick={() =>
-                      handleRelationshipAction(p.userId, relationshipStatus)
-                    }
-                    disabled={relationshipBusy}
-                    className="bg-gray-200 text-gray-800 px-4 py-2 rounded-md font-semibold text-sm hover:bg-gray-300 flex items-center space-x-2 transition disabled:opacity-50"
-                  >
-                    <User className="w-4 h-4" />
-                    <span>{getRelationshipText(relationshipStatus)}</span>
-                  </button>
-
-                  {relationshipStatus === "REQUEST_RECEIVED" && (
-                    <button
-                      onClick={() =>
-                        rejectFriendRequest.mutate(p.userId, {
-                          onSettled: refreshProfile,
-                        })
-                      }
-                      disabled={relationshipBusy}
-                      className="bg-gray-200 text-gray-800 px-4 py-2 rounded-md font-semibold text-sm hover:bg-gray-300 transition disabled:opacity-50"
-                    >
-                      Từ chối
-                    </button>
-                  )}
-
-                  <button className="bg-gray-200 text-gray-800 px-4 py-2 rounded-md font-semibold text-sm hover:bg-gray-300 transition">
-                    <span>Nhắn tin</span>
-                  </button>
-
-                  <button className="bg-gray-200 text-gray-800 px-3 py-2 rounded-md font-semibold text-sm hover:bg-gray-300 transition">
-                    <MoreHorizontal className="w-4 h-4" />
-                  </button>
-                </>
+                <ProfileRelationButtons userId={p.userId} name={displayName} />
               ) : (
                 <>
                   <button className="bg-teal-600 text-white px-4 py-2 rounded-md font-semibold text-sm hover:bg-teal-700 flex items-center space-x-2 transition">
@@ -239,15 +157,22 @@ export function ProfilePage() {
 
           {/* Tabs */}
           <div className="flex space-x-1 border-t border-gray-200 pt-1 overflow-x-auto text-sm">
-            <button className="px-4 py-3 font-semibold text-teal-700 border-b-4 border-teal-600">
-              Tất cả
-            </button>
+            <button className="px-4 py-3 font-semibold text-teal-700 border-b-4 border-teal-600">Tất cả</button>
             <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">
               Giới thiệu
             </button>
-            <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">
-              Bạn bè
-            </button>
+            {p.self ? (
+              <Link
+                to="/friends"
+                className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition"
+              >
+                Bạn bè
+              </Link>
+            ) : (
+              <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">
+                Bạn bè
+              </button>
+            )}
             <button className="px-4 py-3 font-semibold text-gray-600 hover:bg-gray-100 rounded-md transition">
               Ảnh
             </button>
@@ -266,17 +191,14 @@ export function ProfilePage() {
           {/* Left */}
           <div className="w-full md:w-5/12 space-y-4">
             <div className="bg-white p-4 rounded-xl shadow-sm">
-              <h2 className="text-lg font-bold mb-3 text-gray-900">
-                Thông tin cá nhân
-              </h2>
+              <h2 className="text-lg font-bold mb-3 text-gray-900">Thông tin cá nhân</h2>
 
               <ul className="space-y-3 text-sm text-gray-700">
                 {p.location && (
                   <li className="flex items-center space-x-3">
                     <Home className="w-5 h-5 text-gray-500 shrink-0" />
                     <span>
-                      Sống tại{" "}
-                      <strong className="text-black">{p.location}</strong>
+                      Sống tại <strong className="text-black">{p.location}</strong>
                     </span>
                   </li>
                 )}
@@ -298,10 +220,7 @@ export function ProfilePage() {
                 {p.birthDate && (
                   <li className="flex items-center space-x-3">
                     <Cake className="w-5 h-5 text-gray-500 shrink-0" />
-                    <span>
-                      Sinh ngày{" "}
-                      {new Date(p.birthDate).toLocaleDateString("vi-VN")}
-                    </span>
+                    <span>Sinh ngày {new Date(p.birthDate).toLocaleDateString("vi-VN")}</span>
                   </li>
                 )}
 
@@ -321,9 +240,7 @@ export function ProfilePage() {
             </div>
 
             <div className="bg-white p-4 rounded-xl shadow-sm">
-              <h2 className="text-lg font-bold mb-3 text-gray-900">
-                Công việc
-              </h2>
+              <h2 className="text-lg font-bold mb-3 text-gray-900">Công việc</h2>
               <div className="flex items-center space-x-3 text-sm text-gray-500">
                 <Briefcase className="w-5 h-5 shrink-0" />
                 <span>Chưa có thông tin</span>
@@ -370,9 +287,7 @@ export function ProfilePage() {
             )}
 
             <div className="bg-white p-4 rounded-xl shadow-sm flex items-center justify-between">
-              <h3 className="font-bold text-base text-gray-900">
-                Bài viết ({p.postCount})
-              </h3>
+              <h3 className="font-bold text-base text-gray-900">Bài viết ({p.postCount})</h3>
 
               <div className="flex space-x-2">
                 <button className="bg-gray-200 text-gray-800 px-3 py-1.5 rounded-lg font-semibold text-xs md:text-sm flex items-center space-x-1.5 hover:bg-gray-300 transition">
@@ -400,20 +315,14 @@ export function ProfilePage() {
 
                 <div ref={loadMoreRef} />
 
-                {isFetchingNextPage && (
-                  <div className="py-4 text-center">
-                    Đang tải thêm bài viết...
-                  </div>
-                )}
+                {isFetchingNextPage && <div className="py-4 text-center">Đang tải thêm bài viết...</div>}
               </div>
             )}
           </div>
         </div>
       </div>
 
-      {editing && (
-        <EditProfileModal data={p} onClose={() => setEditing(false)} />
-      )}
+      {editing && <EditProfileModal data={p} onClose={() => setEditing(false)} />}
     </div>
   );
 }

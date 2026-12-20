@@ -14,6 +14,7 @@ import {
   Moon,
   LogOut,
   ChevronRight,
+  UserPlus,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 
@@ -52,12 +53,17 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
   }, []);
 
   const tabs = [
-    { key: "home", label: "Trang chủ", icon: Home },
+    { key: "home", label: "Trang chủ", icon: Home, path: "/home" },
+    { key: "friends", label: "Bạn bè", icon: UserPlus, path: "/friends" },
     { key: "watch", label: "Phim", icon: Video },
     { key: "shop", label: "Mua sắm", icon: ShoppingBag },
     { key: "groups", label: "Nhóm", icon: Users },
     { key: "games", label: "Trò chơi", icon: Gamepad2 },
   ];
+
+  const currentTab = location.pathname.startsWith("/friends")
+    ? "friends"
+    : activeTab;
 
   const go = (path: string) => {
     setUserMenuOpen(false);
@@ -152,14 +158,18 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
       <nav className="hidden md:flex items-stretch justify-center h-14 -my-2.5">
         {tabs.map((tab) => {
           const Icon = tab.icon;
-          const isActive = activeTab === tab.key;
+          const isActive = currentTab === tab.key;
           return (
             <button
               key={tab.key}
               title={tab.label}
               aria-label={tab.label}
               onClick={() =>
-                tab.key === "home" ? handleGoHome() : setActiveTab(tab.key)
+                tab.key === "home"
+                  ? handleGoHome()
+                  : tab.path
+                    ? navigate(tab.path)
+                    : setActiveTab(tab.key)
               }
               className={`relative w-[110px] flex items-center justify-center transition ${
                 isActive
@@ -180,18 +190,18 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
       <div className="flex items-center space-x-2 md:space-x-3 justify-end">
         <button
           onClick={soon("Thông báo")}
-          className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center hover:bg-slate-200 transition"
+          className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center hover:bg-gray-300 transition"
           aria-label="Thông báo"
         >
-          <Bell className="w-10 h-10 bg-gray-200" />
+          <Bell className="w-5 h-5 text-gray-800" />
         </button>
 
         <button
           onClick={soon("Tin nhắn")}
-          className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center border border-teal-500 hover:bg-slate-200 transition"
+          className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center hover:bg-gray-300 transition"
           aria-label="Tin nhắn"
         >
-          <MessageSquare className="w-4 h-4 text-teal-600" />
+          <MessageSquare className="w-5 h-5 text-gray-800" />
         </button>
 
         <div className="relative" ref={menuRef}>

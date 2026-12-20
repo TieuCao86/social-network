@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -117,4 +118,69 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
                 OR f.addresseeId = :userId
             """)
     int deleteAllInvolving(@Param("userId") UUID userId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        DELETE FROM Friendship f
+        WHERE (f.requesterId = :a AND f.addresseeId = :b)
+           OR (f.requesterId = :b AND f.addresseeId = :a)
+        """)
+    int deleteBetween(@Param("a") UUID a, @Param("b") UUID b);
+
+    interface MutualRow {
+        UUID getUserId();
+        Long getCnt();
+    }
+
+    /** Số bạn chung giữa :me và từng người trong :ids. 1 query cho cả trang. */
+    @Query(value = """
+        WITH my_friends AS (
+            SELECT CASE WHEN requester_id = :me THEN addressee_id ELSE requester_id END AS fid
+            FROM social_graph.friendships
+            WHERE status = 'ACCEPTED' AND (requester_id = :me OR addressee_id = :me)
+        )
+        SELECT CASE WHEN f.requester_id IN (:ids) THEN f.requester_id ELSE f.addressee_id END AS userId,
+               COUNT(*) AS cnt
+        FROM social_graph.friendships f
+        WHERE f.status = 'ACCEPTED'
+          AND (
+               (f.requester_id IN (:ids) AND f.addressee_id IN (SELECT fid FROM my_friends))
+            OR (f.addressee_id IN (:ids) AND f.requester_id IN (SELECT fid FROM my_friends))
+          )
+        GROUP BY 1
+        """, nativeQuery = true)
+    List<MutualRow> countMutualFriends(@Param("me") UUID me, @Param("ids") Collection<UUID> ids);
+
+    /** Bạn của bạn, chưa có quan hệ gì với mình, không chặn nhau; nhiều bạn chung xếp trước. */
+    @Query(value = """
+        WITH my_friends AS (
+            SELECT CASE WHEN requester_id = :me THEN addressee_id ELSE requester_id END AS fid
+            FROM social_graph.friendships
+            WHERE status = 'ACCEPTED' AND (requester_id = :me OR addressee_id = :me)
+        ),
+        fof AS (
+            SELECT CASE WHEN f.requester_id = mf.fid THEN f.addressee_id ELSE f.requester_id END AS candidate
+            FROM social_graph.friendships f
+            JOIN my_friends mf ON f.requester_id = mf.fid OR f.addressee_id = mf.fid
+            WHERE f.status = 'ACCEPTED'
+        )
+        SELECT candidate AS userId, COUNT(*) AS cnt
+        FROM fof
+        WHERE candidate <> :me
+          AND candidate NOT IN (SELECT fid FROM my_friends)
+          AND NOT EXISTS (
+              SELECT 1 FROM social_graph.friendships x
+              WHERE (x.requester_id = :me AND x.addressee_id = candidate)
+                 OR (x.addressee_id = :me AND x.requester_id = candidate)
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM social_graph.blocks b
+              WHERE (b.blocker_id = :me AND b.blocked_id = candidate)
+                 OR (b.blocker_id = candidate AND b.blocked_id = :me)
+          )
+        GROUP BY candidate
+        ORDER BY cnt DESC, candidate
+        LIMIT :limit
+        """, nativeQuery = true)
+    List<MutualRow> findSuggestions(@Param("me") UUID me, @Param("limit") int limit);
 }

@@ -2,19 +2,21 @@ package com.socialnetwork.module.relationship.internal.service.impl;
 
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
+import com.socialnetwork.module.relationship.api.FriendshipStatus;
 import com.socialnetwork.module.relationship.api.event.FriendRequestAccepted;
 import com.socialnetwork.module.relationship.api.event.FriendRequestSent;
 import com.socialnetwork.module.relationship.internal.dto.response.FriendshipResponse;
+import com.socialnetwork.module.relationship.internal.dto.response.UserCardResponse;
 import com.socialnetwork.module.relationship.internal.entity.Friendship;
-import com.socialnetwork.module.relationship.api.FriendshipStatus;
 import com.socialnetwork.module.relationship.internal.mapper.FriendshipMapper;
 import com.socialnetwork.module.relationship.internal.repository.FriendshipRepository;
+import com.socialnetwork.module.relationship.internal.util.BlockGuard;
+import com.socialnetwork.module.relationship.internal.util.UserCardAssembler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import com.socialnetwork.module.user.api.UserQueryApi;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -26,30 +28,27 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class FriendshipServiceImplTest {
 
-    @Mock
-    private FriendshipRepository friendshipRepository;
+    @Mock private FriendshipRepository friendshipRepository;
+    @Mock private FriendshipMapper friendshipMapper;
+    @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private BlockGuard blockGuard;
+    @Mock private UserCardAssembler cards;
 
-    @Mock
-    private FriendshipMapper friendshipMapper;
-
-    @Mock
-    private UserQueryApi userQueryApi;
-
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
-
-    @InjectMocks
-    private FriendshipServiceImpl friendshipService;
+    @InjectMocks private FriendshipServiceImpl friendshipService;
 
     private UUID currentUserId;
     private UUID targetUserId;
@@ -79,6 +78,22 @@ class FriendshipServiceImplTest {
                 .build();
     }
 
+    /** Đặt chiều + trạng thái cho mockFriendship và cho findBetween(current, target) trả về nó. */
+    private void givenFriendship(UUID requester, UUID addressee, FriendshipStatus status) {
+        mockFriendship.setRequesterId(requester);
+        mockFriendship.setAddresseeId(addressee);
+        mockFriendship.setStatus(status);
+        when(friendshipRepository.findBetween(currentUserId, targetUserId)).thenReturn(Optional.of(mockFriendship));
+    }
+
+    private void givenNoFriendship() {
+        when(friendshipRepository.findBetween(currentUserId, targetUserId)).thenReturn(Optional.empty());
+    }
+
+    private void givenBlocked(ErrorCode code) {
+        doThrow(new BusinessException(code)).when(blockGuard).ensureNotBlocked(currentUserId, targetUserId);
+    }
+
     // ============================================================
     // 1. SEND REQUEST
     // ============================================================
@@ -90,63 +105,26 @@ class FriendshipServiceImplTest {
         @Test
         @DisplayName("sendRequest - Tự gửi lời mời cho chính mình")
         void sendRequest_Self_ThrowsException() {
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.sendRequest(currentUserId, currentUserId));
 
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.sendRequest(
-                            currentUserId,
-                            currentUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.CANNOT_FRIEND_SELF,
-                    exception.getErrorCode()
-            );
-
-            verifyNoInteractions(
-                    friendshipRepository,
-                    friendshipMapper
-            );
+            assertEquals(ErrorCode.CANNOT_FRIEND_SELF, ex.getErrorCode());
+            verifyNoInteractions(friendshipRepository, friendshipMapper, blockGuard);
         }
 
         @Test
         @DisplayName("sendRequest - Thành công khi chưa có quan hệ")
         void sendRequest_NewRequest_Success() {
+            givenNoFriendship();
+            when(friendshipRepository.save(any(Friendship.class))).thenReturn(mockFriendship);
+            when(friendshipMapper.toResponse(mockFriendship)).thenReturn(mockFriendshipResponse);
 
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.empty());
+            FriendshipResponse result = friendshipService.sendRequest(currentUserId, targetUserId);
 
-            when(friendshipRepository.save(
-                    any(Friendship.class)
-            )).thenReturn(mockFriendship);
+            assertEquals(friendshipId, result.getFriendshipId());
+            verify(blockGuard).ensureNotBlocked(currentUserId, targetUserId);
+            verify(friendshipRepository).save(any(Friendship.class));
 
-            when(friendshipMapper.toResponse(
-                    mockFriendship
-            )).thenReturn(mockFriendshipResponse);
-
-            FriendshipResponse result =
-                    friendshipService.sendRequest(
-                            currentUserId,
-                            targetUserId
-                    );
-
-            assertNotNull(result);
-            assertEquals(
-                    friendshipId,
-                    result.getFriendshipId()
-            );
-
-            verify(friendshipRepository)
-                    .findBetween(currentUserId, targetUserId);
-
-            verify(friendshipRepository)
-                    .save(any(Friendship.class));
-
-            verify(friendshipMapper)
-                    .toResponse(mockFriendship);
             ArgumentCaptor<FriendRequestSent> event = ArgumentCaptor.forClass(FriendRequestSent.class);
             verify(eventPublisher).publishEvent(event.capture());
             assertEquals(currentUserId, event.getValue().requesterId());
@@ -156,184 +134,62 @@ class FriendshipServiceImplTest {
         @Test
         @DisplayName("sendRequest - Đã là bạn bè")
         void sendRequest_AlreadyFriends_ThrowsException() {
+            givenFriendship(currentUserId, targetUserId, FriendshipStatus.ACCEPTED);
 
-            mockFriendship.setStatus(
-                    FriendshipStatus.ACCEPTED
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.sendRequest(currentUserId, targetUserId));
 
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.sendRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.ALREADY_FRIENDS,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .save(any());
+            assertEquals(ErrorCode.ALREADY_FRIENDS, ex.getErrorCode());
+            verify(friendshipRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
         }
 
         @Test
         @DisplayName("sendRequest - Mình đang chặn người kia")
         void sendRequest_BlockingUser_ThrowsException() {
+            givenBlocked(ErrorCode.BLOCKING_USER);
 
-            mockFriendship.setStatus(
-                    FriendshipStatus.BLOCKED
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.sendRequest(currentUserId, targetUserId));
 
-            mockFriendship.setRequesterId(
-                    currentUserId
-            );
-
-            mockFriendship.setAddresseeId(
-                    targetUserId
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.sendRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.BLOCKING_USER,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .save(any());
+            assertEquals(ErrorCode.BLOCKING_USER, ex.getErrorCode());
+            verifyNoInteractions(friendshipRepository, eventPublisher);
         }
 
         @Test
         @DisplayName("sendRequest - Bị người kia chặn")
         void sendRequest_BlockedByUser_ThrowsException() {
+            givenBlocked(ErrorCode.BLOCKED_BY_USER);
 
-            mockFriendship.setStatus(
-                    FriendshipStatus.BLOCKED
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.sendRequest(currentUserId, targetUserId));
 
-            mockFriendship.setRequesterId(
-                    targetUserId
-            );
-
-            mockFriendship.setAddresseeId(
-                    currentUserId
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.sendRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.BLOCKED_BY_USER,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .save(any());
+            assertEquals(ErrorCode.BLOCKED_BY_USER, ex.getErrorCode());
+            verifyNoInteractions(friendshipRepository, eventPublisher);
         }
 
         @Test
         @DisplayName("sendRequest - Mình đã gửi lời mời")
         void sendRequest_AlreadySent_ThrowsException() {
+            givenFriendship(currentUserId, targetUserId, FriendshipStatus.PENDING);
 
-            mockFriendship.setStatus(
-                    FriendshipStatus.PENDING
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.sendRequest(currentUserId, targetUserId));
 
-            mockFriendship.setRequesterId(
-                    currentUserId
-            );
-
-            mockFriendship.setAddresseeId(
-                    targetUserId
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.sendRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.FRIEND_REQUEST_ALREADY_SENT,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .save(any());
+            assertEquals(ErrorCode.FRIEND_REQUEST_ALREADY_SENT, ex.getErrorCode());
+            verify(friendshipRepository, never()).save(any());
         }
 
         @Test
         @DisplayName("sendRequest - Người kia đã gửi lời mời")
         void sendRequest_AlreadyReceived_ThrowsException() {
+            givenFriendship(targetUserId, currentUserId, FriendshipStatus.PENDING);
 
-            mockFriendship.setStatus(
-                    FriendshipStatus.PENDING
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.sendRequest(currentUserId, targetUserId));
 
-            mockFriendship.setRequesterId(
-                    targetUserId
-            );
-
-            mockFriendship.setAddresseeId(
-                    currentUserId
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.sendRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.FRIEND_REQUEST_ALREADY_RECEIVED,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .save(any());
+            assertEquals(ErrorCode.FRIEND_REQUEST_ALREADY_RECEIVED, ex.getErrorCode());
+            verify(friendshipRepository, never()).save(any());
         }
     }
 
@@ -348,188 +204,74 @@ class FriendshipServiceImplTest {
         @Test
         @DisplayName("acceptRequest - Thành công")
         void acceptRequest_Success() {
+            givenFriendship(targetUserId, currentUserId, FriendshipStatus.PENDING);
+            when(friendshipRepository.save(mockFriendship)).thenReturn(mockFriendship);
+            when(friendshipMapper.toResponse(mockFriendship)).thenReturn(mockFriendshipResponse);
 
-            // requesterId là người gửi
-            // currentUserId là người nhận
-
-            mockFriendship.setRequesterId(
-                    targetUserId
-            );
-
-            mockFriendship.setAddresseeId(
-                    currentUserId
-            );
-
-            mockFriendship.setStatus(
-                    FriendshipStatus.PENDING
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            when(friendshipRepository.save(
-                    mockFriendship
-            )).thenReturn(mockFriendship);
-
-            when(friendshipMapper.toResponse(
-                    mockFriendship
-            )).thenReturn(mockFriendshipResponse);
-
-            FriendshipResponse response =
-                    friendshipService.acceptRequest(
-                            currentUserId,
-                            targetUserId
-                    );
+            FriendshipResponse response = friendshipService.acceptRequest(currentUserId, targetUserId);
 
             assertNotNull(response);
-
-            assertEquals(
-                    FriendshipStatus.ACCEPTED,
-                    mockFriendship.getStatus()
-            );
-
-            verify(friendshipRepository)
-                    .findBetween(
-                            currentUserId,
-                            targetUserId
-                    );
-
-            verify(friendshipRepository)
-                    .save(mockFriendship);
-
-            verify(friendshipMapper)
-                    .toResponse(mockFriendship);
+            assertEquals(FriendshipStatus.ACCEPTED, mockFriendship.getStatus());
+            verify(friendshipRepository).save(mockFriendship);
             verify(eventPublisher).publishEvent(any(FriendRequestAccepted.class));
         }
 
         @Test
         @DisplayName("acceptRequest - Tự accept lời mời của chính mình")
         void acceptRequest_Self_ThrowsException() {
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.acceptRequest(currentUserId, currentUserId));
 
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.acceptRequest(
-                            currentUserId,
-                            currentUserId
-                    )
-            );
+            assertEquals(ErrorCode.CANNOT_FRIEND_SELF, ex.getErrorCode());
+            verifyNoInteractions(friendshipRepository, friendshipMapper);
+        }
 
-            assertEquals(
-                    ErrorCode.CANNOT_FRIEND_SELF,
-                    exception.getErrorCode()
-            );
+        @Test
+        @DisplayName("acceptRequest - Đã chặn nhau thì không chấp nhận được")
+        void acceptRequest_Blocked_ThrowsException() {
+            givenBlocked(ErrorCode.BLOCKED_BY_USER);
 
-            verifyNoInteractions(
-                    friendshipRepository,
-                    friendshipMapper
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.acceptRequest(currentUserId, targetUserId));
+
+            assertEquals(ErrorCode.BLOCKED_BY_USER, ex.getErrorCode());
+            verifyNoInteractions(friendshipRepository, eventPublisher);
         }
 
         @Test
         @DisplayName("acceptRequest - Không tìm thấy lời mời")
         void acceptRequest_NotFound_ThrowsException() {
+            givenNoFriendship();
 
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.empty());
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.acceptRequest(currentUserId, targetUserId));
 
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.acceptRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.FRIEND_REQUEST_NOT_FOUND,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .save(any());
+            assertEquals(ErrorCode.FRIEND_REQUEST_NOT_FOUND, ex.getErrorCode());
+            verify(friendshipRepository, never()).save(any());
         }
 
         @Test
-        @DisplayName("acceptRequest - Sai chiều lời mời")
+        @DisplayName("acceptRequest - Sai chiều lời mời (mình là người gửi)")
         void acceptRequest_WrongDirection_ThrowsException() {
+            givenFriendship(currentUserId, targetUserId, FriendshipStatus.PENDING);
 
-            // currentUserId là người gửi
-            // nên không có quyền accept
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.acceptRequest(currentUserId, targetUserId));
 
-            mockFriendship.setRequesterId(
-                    currentUserId
-            );
-
-            mockFriendship.setAddresseeId(
-                    targetUserId
-            );
-
-            mockFriendship.setStatus(
-                    FriendshipStatus.PENDING
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.acceptRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.FRIEND_REQUEST_NOT_FOUND,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .save(any());
+            assertEquals(ErrorCode.FRIEND_REQUEST_NOT_FOUND, ex.getErrorCode());
+            verify(friendshipRepository, never()).save(any());
         }
 
         @Test
         @DisplayName("acceptRequest - Trạng thái không phải PENDING")
         void acceptRequest_NotPending_ThrowsException() {
+            givenFriendship(targetUserId, currentUserId, FriendshipStatus.ACCEPTED);
 
-            mockFriendship.setRequesterId(
-                    targetUserId
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.acceptRequest(currentUserId, targetUserId));
 
-            mockFriendship.setAddresseeId(
-                    currentUserId
-            );
-
-            mockFriendship.setStatus(
-                    FriendshipStatus.ACCEPTED
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.acceptRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.INVALID_FRIEND_REQUEST_STATUS,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .save(any());
+            assertEquals(ErrorCode.INVALID_FRIEND_REQUEST_STATUS, ex.getErrorCode());
+            verify(friendshipRepository, never()).save(any());
         }
     }
 
@@ -544,133 +286,47 @@ class FriendshipServiceImplTest {
         @Test
         @DisplayName("rejectRequest - Từ chối thành công")
         void rejectRequest_Success() {
+            givenFriendship(targetUserId, currentUserId, FriendshipStatus.PENDING);
 
-            mockFriendship.setRequesterId(
-                    targetUserId
-            );
+            friendshipService.rejectRequest(currentUserId, targetUserId);
 
-            mockFriendship.setAddresseeId(
-                    currentUserId
-            );
-
-            mockFriendship.setStatus(
-                    FriendshipStatus.PENDING
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            friendshipService.rejectRequest(
-                    currentUserId,
-                    targetUserId
-            );
-
-            verify(friendshipRepository)
-                    .delete(mockFriendship);
+            verify(friendshipRepository).delete(mockFriendship);
         }
 
         @Test
         @DisplayName("rejectRequest - Không tìm thấy lời mời")
         void rejectRequest_NotFound_ThrowsException() {
+            givenNoFriendship();
 
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.empty());
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.rejectRequest(currentUserId, targetUserId));
 
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.rejectRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.FRIEND_REQUEST_NOT_FOUND,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .delete(any());
+            assertEquals(ErrorCode.FRIEND_REQUEST_NOT_FOUND, ex.getErrorCode());
+            verify(friendshipRepository, never()).delete(any());
         }
 
         @Test
         @DisplayName("rejectRequest - Sai chiều lời mời")
         void rejectRequest_WrongDirection_ThrowsException() {
+            givenFriendship(currentUserId, targetUserId, FriendshipStatus.PENDING);
 
-            mockFriendship.setRequesterId(
-                    currentUserId
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.rejectRequest(currentUserId, targetUserId));
 
-            mockFriendship.setAddresseeId(
-                    targetUserId
-            );
-
-            mockFriendship.setStatus(
-                    FriendshipStatus.PENDING
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.rejectRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.FRIEND_REQUEST_NOT_FOUND,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .delete(any());
+            assertEquals(ErrorCode.FRIEND_REQUEST_NOT_FOUND, ex.getErrorCode());
+            verify(friendshipRepository, never()).delete(any());
         }
 
         @Test
         @DisplayName("rejectRequest - Trạng thái không phải PENDING")
         void rejectRequest_NotPending_ThrowsException() {
+            givenFriendship(targetUserId, currentUserId, FriendshipStatus.ACCEPTED);
 
-            mockFriendship.setRequesterId(
-                    targetUserId
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.rejectRequest(currentUserId, targetUserId));
 
-            mockFriendship.setAddresseeId(
-                    currentUserId
-            );
-
-            mockFriendship.setStatus(
-                    FriendshipStatus.ACCEPTED
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.rejectRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.INVALID_FRIEND_REQUEST_STATUS,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .delete(any());
+            assertEquals(ErrorCode.INVALID_FRIEND_REQUEST_STATUS, ex.getErrorCode());
+            verify(friendshipRepository, never()).delete(any());
         }
     }
 
@@ -685,133 +341,47 @@ class FriendshipServiceImplTest {
         @Test
         @DisplayName("cancelRequest - Người gửi hủy thành công")
         void cancelRequest_Success() {
+            givenFriendship(currentUserId, targetUserId, FriendshipStatus.PENDING);
 
-            mockFriendship.setRequesterId(
-                    currentUserId
-            );
+            friendshipService.cancelRequest(currentUserId, targetUserId);
 
-            mockFriendship.setAddresseeId(
-                    targetUserId
-            );
-
-            mockFriendship.setStatus(
-                    FriendshipStatus.PENDING
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            friendshipService.cancelRequest(
-                    currentUserId,
-                    targetUserId
-            );
-
-            verify(friendshipRepository)
-                    .delete(mockFriendship);
+            verify(friendshipRepository).delete(mockFriendship);
         }
 
         @Test
         @DisplayName("cancelRequest - Người nhận không thể hủy")
         void cancelRequest_ByAddressee_ThrowsException() {
+            givenFriendship(targetUserId, currentUserId, FriendshipStatus.PENDING);
 
-            mockFriendship.setRequesterId(
-                    targetUserId
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.cancelRequest(currentUserId, targetUserId));
 
-            mockFriendship.setAddresseeId(
-                    currentUserId
-            );
-
-            mockFriendship.setStatus(
-                    FriendshipStatus.PENDING
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.cancelRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.FRIEND_REQUEST_NOT_FOUND,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .delete(any());
+            assertEquals(ErrorCode.FRIEND_REQUEST_NOT_FOUND, ex.getErrorCode());
+            verify(friendshipRepository, never()).delete(any());
         }
 
         @Test
         @DisplayName("cancelRequest - Không tìm thấy lời mời")
         void cancelRequest_NotFound_ThrowsException() {
+            givenNoFriendship();
 
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.empty());
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.cancelRequest(currentUserId, targetUserId));
 
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.cancelRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.FRIEND_REQUEST_NOT_FOUND,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .delete(any());
+            assertEquals(ErrorCode.FRIEND_REQUEST_NOT_FOUND, ex.getErrorCode());
+            verify(friendshipRepository, never()).delete(any());
         }
 
         @Test
         @DisplayName("cancelRequest - Trạng thái không phải PENDING")
         void cancelRequest_NotPending_ThrowsException() {
+            givenFriendship(currentUserId, targetUserId, FriendshipStatus.ACCEPTED);
 
-            mockFriendship.setRequesterId(
-                    currentUserId
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.cancelRequest(currentUserId, targetUserId));
 
-            mockFriendship.setAddresseeId(
-                    targetUserId
-            );
-
-            mockFriendship.setStatus(
-                    FriendshipStatus.ACCEPTED
-            );
-
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.cancelRequest(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.INVALID_FRIEND_REQUEST_STATUS,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .delete(any());
+            assertEquals(ErrorCode.INVALID_FRIEND_REQUEST_STATUS, ex.getErrorCode());
+            verify(friendshipRepository, never()).delete(any());
         }
     }
 
@@ -826,298 +396,162 @@ class FriendshipServiceImplTest {
         @Test
         @DisplayName("unfriend - Hủy kết bạn thành công")
         void unfriend_Success() {
+            givenFriendship(currentUserId, targetUserId, FriendshipStatus.ACCEPTED);
 
-            mockFriendship.setStatus(
-                    FriendshipStatus.ACCEPTED
-            );
+            friendshipService.unfriend(currentUserId, targetUserId);
 
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            friendshipService.unfriend(
-                    currentUserId,
-                    targetUserId
-            );
-
-            verify(friendshipRepository)
-                    .delete(mockFriendship);
+            verify(friendshipRepository).delete(mockFriendship);
         }
 
         @Test
         @DisplayName("unfriend - Không tìm thấy quan hệ")
         void unfriend_NotFound_ThrowsException() {
+            givenNoFriendship();
 
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.empty());
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.unfriend(currentUserId, targetUserId));
 
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.unfriend(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.FRIENDSHIP_NOT_FOUND,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .delete(any());
+            assertEquals(ErrorCode.FRIENDSHIP_NOT_FOUND, ex.getErrorCode());
+            verify(friendshipRepository, never()).delete(any());
         }
 
         @Test
         @DisplayName("unfriend - Không ở trạng thái ACCEPTED")
         void unfriend_NotAccepted_ThrowsException() {
+            givenFriendship(currentUserId, targetUserId, FriendshipStatus.PENDING);
 
-            mockFriendship.setStatus(
-                    FriendshipStatus.PENDING
-            );
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.unfriend(currentUserId, targetUserId));
 
-            when(friendshipRepository.findBetween(
-                    currentUserId,
-                    targetUserId
-            )).thenReturn(Optional.of(mockFriendship));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.unfriend(
-                            currentUserId,
-                            targetUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.NOT_FRIENDS,
-                    exception.getErrorCode()
-            );
-
-            verify(friendshipRepository, never())
-                    .delete(any());
+            assertEquals(ErrorCode.NOT_FRIENDS, ex.getErrorCode());
+            verify(friendshipRepository, never()).delete(any());
         }
 
         @Test
         @DisplayName("unfriend - Tự hủy kết bạn với chính mình")
         void unfriend_Self_ThrowsException() {
+            BusinessException ex = assertThrows(BusinessException.class,
+                    () -> friendshipService.unfriend(currentUserId, currentUserId));
 
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> friendshipService.unfriend(
-                            currentUserId,
-                            currentUserId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.CANNOT_FRIEND_SELF,
-                    exception.getErrorCode()
-            );
-
-            verifyNoInteractions(
-                    friendshipRepository,
-                    friendshipMapper
-            );
+            assertEquals(ErrorCode.CANNOT_FRIEND_SELF, ex.getErrorCode());
+            verifyNoInteractions(friendshipRepository, friendshipMapper);
         }
     }
 
     // ============================================================
-    // 6. GET FRIENDS
+    // 6–8. DANH SÁCH (thẻ người dùng) + GỢI Ý
     // ============================================================
 
     @Nested
-    @DisplayName("Tests cho getFriends()")
-    class GetFriendsTests {
+    @DisplayName("Danh sách bạn bè / lời mời / gợi ý")
+    class ListTests {
 
-        @Test
-        @DisplayName("getFriends - Lấy danh sách bạn bè thành công")
-        void getFriends_Success() {
+        private final Pageable pageable = PageRequest.of(0, 10);
 
-            Pageable pageable =
-                    PageRequest.of(0, 10);
+        private UserCardResponse card(UUID id) {
+            return UserCardResponse.builder().userId(id).username("u-" + id).build();
+        }
 
-            Page<Friendship> page =
-                    new PageImpl<>(
-                            List.of(mockFriendship),
-                            pageable,
-                            1
-                    );
-
-            when(friendshipRepository.findAllByUserIdAndStatus(
-                    currentUserId,
-                    FriendshipStatus.ACCEPTED,
-                    pageable
-            )).thenReturn(page);
-
-            when(friendshipMapper.toResponse(
-                    mockFriendship
-            )).thenReturn(mockFriendshipResponse);
-
-            Page<FriendshipResponse> result =
-                    friendshipService.getFriends(
-                            currentUserId,
-                            pageable
-                    );
-
-            assertNotNull(result);
-            assertEquals(
-                    1,
-                    result.getTotalElements()
-            );
-
-            verify(friendshipRepository)
-                    .findAllByUserIdAndStatus(
-                            currentUserId,
-                            FriendshipStatus.ACCEPTED,
-                            pageable
-                    );
+        private FriendshipRepository.MutualRow row(UUID id, long cnt) {
+            return new FriendshipRepository.MutualRow() {
+                public UUID getUserId() { return id; }
+                public Long getCnt() { return cnt; }
+            };
         }
 
         @Test
-        @DisplayName("getFriends - Không có bạn bè")
-        void getFriends_Empty_Success() {
+        @DisplayName("getFriends - lấy đúng 'người kia' dù mình là requester hay addressee")
+        void getFriends_PicksOtherUser() {
+            UUID friendB = UUID.randomUUID();
+            Friendship iSent = Friendship.builder().id(UUID.randomUUID())
+                    .requesterId(currentUserId).addresseeId(targetUserId)
+                    .status(FriendshipStatus.ACCEPTED).build();
+            Friendship theySent = Friendship.builder().id(UUID.randomUUID())
+                    .requesterId(friendB).addresseeId(currentUserId)
+                    .status(FriendshipStatus.ACCEPTED).build();
 
-            Pageable pageable =
-                    PageRequest.of(0, 10);
+            when(friendshipRepository.findAllByUserIdAndStatus(currentUserId, FriendshipStatus.ACCEPTED, pageable))
+                    .thenReturn(new PageImpl<>(List.of(iSent, theySent), pageable, 2));
+            when(cards.build(eq(currentUserId), eq(List.of(targetUserId, friendB)), anyMap()))
+                    .thenReturn(List.of(card(targetUserId), card(friendB)));
 
-            Page<Friendship> page =
-                    new PageImpl<>(
-                            List.of(),
-                            pageable,
-                            0
-                    );
+            Page<UserCardResponse> result = friendshipService.getFriends(currentUserId, pageable);
 
-            when(friendshipRepository.findAllByUserIdAndStatus(
-                    currentUserId,
-                    FriendshipStatus.ACCEPTED,
-                    pageable
-            )).thenReturn(page);
+            assertEquals(2, result.getTotalElements());
+            assertEquals(targetUserId, result.getContent().get(0).getUserId());
+            assertEquals(friendB, result.getContent().get(1).getUserId());
+            verifyNoInteractions(friendshipMapper);
+        }
 
-            Page<FriendshipResponse> result =
-                    friendshipService.getFriends(
-                            currentUserId,
-                            pageable
-                    );
+        @Test
+        @DisplayName("getFriends - Không có bạn bè -> page rỗng")
+        void getFriends_Empty() {
+            when(friendshipRepository.findAllByUserIdAndStatus(currentUserId, FriendshipStatus.ACCEPTED, pageable))
+                    .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-            assertNotNull(result);
+            Page<UserCardResponse> result = friendshipService.getFriends(currentUserId, pageable);
+
             assertTrue(result.isEmpty());
-
-            verify(friendshipRepository)
-                    .findAllByUserIdAndStatus(
-                            currentUserId,
-                            FriendshipStatus.ACCEPTED,
-                            pageable
-                    );
+            assertEquals(0, result.getTotalElements());
         }
-    }
-
-    // ============================================================
-    // 7. RECEIVED REQUESTS
-    // ============================================================
-
-    @Nested
-    @DisplayName("Tests cho getReceivedRequests()")
-    class GetReceivedRequestsTests {
 
         @Test
-        @DisplayName("getReceivedRequests - Thành công")
-        void getReceivedRequests_Success() {
+        @DisplayName("getReceivedRequests - thẻ là NGƯỜI GỬI")
+        void getReceivedRequests_UsesRequester() {
+            Friendship incoming = Friendship.builder().id(UUID.randomUUID())
+                    .requesterId(targetUserId).addresseeId(currentUserId)
+                    .status(FriendshipStatus.PENDING).build();
 
-            Pageable pageable =
-                    PageRequest.of(0, 10);
+            when(friendshipRepository.findByAddresseeIdAndStatus(currentUserId, FriendshipStatus.PENDING, pageable))
+                    .thenReturn(new PageImpl<>(List.of(incoming), pageable, 1));
+            when(cards.build(eq(currentUserId), eq(List.of(targetUserId)), anyMap()))
+                    .thenReturn(List.of(card(targetUserId)));
 
-            Page<Friendship> page =
-                    new PageImpl<>(
-                            List.of(mockFriendship),
-                            pageable,
-                            1
-                    );
+            Page<UserCardResponse> result = friendshipService.getReceivedRequests(currentUserId, pageable);
 
-            when(friendshipRepository.findByAddresseeIdAndStatus(
-                    currentUserId,
-                    FriendshipStatus.PENDING,
-                    pageable
-            )).thenReturn(page);
-
-            when(friendshipMapper.toResponse(
-                    mockFriendship
-            )).thenReturn(mockFriendshipResponse);
-
-            Page<FriendshipResponse> result =
-                    friendshipService.getReceivedRequests(
-                            currentUserId,
-                            pageable
-                    );
-
-            assertNotNull(result);
-            assertEquals(
-                    1,
-                    result.getTotalElements()
-            );
-
-            verify(friendshipRepository)
-                    .findByAddresseeIdAndStatus(
-                            currentUserId,
-                            FriendshipStatus.PENDING,
-                            pageable
-                    );
+            assertEquals(1, result.getTotalElements());
+            assertEquals(targetUserId, result.getContent().get(0).getUserId());
         }
-    }
-
-    // ============================================================
-    // 8. SENT REQUESTS
-    // ============================================================
-
-    @Nested
-    @DisplayName("Tests cho getSentRequests()")
-    class GetSentRequestsTests {
 
         @Test
-        @DisplayName("getSentRequests - Thành công")
-        void getSentRequests_Success() {
+        @DisplayName("getSentRequests - thẻ là NGƯỜI NHẬN")
+        void getSentRequests_UsesAddressee() {
+            when(friendshipRepository.findByRequesterIdAndStatus(currentUserId, FriendshipStatus.PENDING, pageable))
+                    .thenReturn(new PageImpl<>(List.of(mockFriendship), pageable, 1));
+            when(cards.build(eq(currentUserId), eq(List.of(targetUserId)), anyMap()))
+                    .thenReturn(List.of(card(targetUserId)));
 
-            Pageable pageable =
-                    PageRequest.of(0, 10);
+            Page<UserCardResponse> result = friendshipService.getSentRequests(currentUserId, pageable);
 
-            Page<Friendship> page =
-                    new PageImpl<>(
-                            List.of(mockFriendship),
-                            pageable,
-                            1
-                    );
+            assertEquals(1, result.getTotalElements());
+            assertEquals(targetUserId, result.getContent().get(0).getUserId());
+        }
 
-            when(friendshipRepository.findByRequesterIdAndStatus(
-                    currentUserId,
-                    FriendshipStatus.PENDING,
-                    pageable
-            )).thenReturn(page);
+        @Test
+        @DisplayName("getSuggestions - giữ thứ tự, truyền sẵn số bạn chung")
+        void getSuggestions_PassesMutualCounts() {
+            UUID a = UUID.randomUUID();
+            UUID b = UUID.randomUUID();
+            when(friendshipRepository.findSuggestions(currentUserId, 20))
+                    .thenReturn(List.of(row(a, 3), row(b, 1)));
+            when(cards.build(currentUserId, List.of(a, b), Map.of(), Map.of(a, 3L, b, 1L)))
+                    .thenReturn(List.of(card(a), card(b)));
 
-            when(friendshipMapper.toResponse(
-                    mockFriendship
-            )).thenReturn(mockFriendshipResponse);
+            List<UserCardResponse> result = friendshipService.getSuggestions(currentUserId, 20);
 
-            Page<FriendshipResponse> result =
-                    friendshipService.getSentRequests(
-                            currentUserId,
-                            pageable
-                    );
+            assertEquals(List.of(a, b), result.stream().map(UserCardResponse::getUserId).toList());
+        }
 
-            assertNotNull(result);
-            assertEquals(
-                    1,
-                    result.getTotalElements()
-            );
+        @Test
+        @DisplayName("getSuggestions - limit bị chặn trong khoảng 1..50")
+        void getSuggestions_ClampsLimit() {
+            when(friendshipRepository.findSuggestions(eq(currentUserId), anyInt())).thenReturn(List.of());
 
-            verify(friendshipRepository)
-                    .findByRequesterIdAndStatus(
-                            currentUserId,
-                            FriendshipStatus.PENDING,
-                            pageable
-                    );
+            friendshipService.getSuggestions(currentUserId, 999);
+            friendshipService.getSuggestions(currentUserId, 0);
+
+            verify(friendshipRepository).findSuggestions(currentUserId, 50);
+            verify(friendshipRepository).findSuggestions(currentUserId, 1);
         }
     }
 
@@ -1132,39 +566,15 @@ class FriendshipServiceImplTest {
         @Test
         @DisplayName("countFriends - Đếm số lượng bạn bè")
         void countFriends_Success() {
-
-            when(friendshipRepository.countFriends(
-                    currentUserId
-            )).thenReturn(42L);
-
-            long count =
-                    friendshipService.countFriends(
-                            currentUserId
-                    );
-
-            assertEquals(42L, count);
-
-            verify(friendshipRepository)
-                    .countFriends(currentUserId);
+            when(friendshipRepository.countFriends(currentUserId)).thenReturn(42L);
+            assertEquals(42L, friendshipService.countFriends(currentUserId));
         }
 
         @Test
         @DisplayName("countFriends - Không có bạn bè")
         void countFriends_Zero() {
-
-            when(friendshipRepository.countFriends(
-                    currentUserId
-            )).thenReturn(0L);
-
-            long count =
-                    friendshipService.countFriends(
-                            currentUserId
-                    );
-
-            assertEquals(0L, count);
-
-            verify(friendshipRepository)
-                    .countFriends(currentUserId);
+            when(friendshipRepository.countFriends(currentUserId)).thenReturn(0L);
+            assertEquals(0L, friendshipService.countFriends(currentUserId));
         }
     }
 }

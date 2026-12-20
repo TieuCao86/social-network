@@ -262,9 +262,15 @@ public enum ErrorCode {
             HttpStatus.BAD_REQUEST
     ),
 
+    CANNOT_BLOCK_SELF(
+            "RELATIONSHIP_015",
+            "Không thể chặn chính mình.",
+            HttpStatus.BAD_REQUEST
+    ),
+
     // =======================================================
-// 6. Comment (COMMENT_xxx)
-// =======================================================
+    // 6. Comment (COMMENT_xxx)
+    // =======================================================
 
     COMMENT_NOT_FOUND(
             "COMMENT_001",

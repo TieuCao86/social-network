@@ -12,6 +12,8 @@ import {
 import { profile, auth } from "../api/client";
 import { Navbar } from "../components/ui/Navbar";
 
+import { BlockedList } from "../components/settings/BlockedList";
+
 const PASSWORD_FIELDS = [
   { name: "currentPassword", label: "Mật khẩu hiện tại", autoComplete: "current-password" },
   { name: "newPassword", label: "Mật khẩu mới", autoComplete: "new-password" },
@@ -111,6 +113,8 @@ export function SettingsPage() {
 
           <p className="mt-2 text-xs text-gray-400">Sắp có. Đang chờ API cài đặt phía backend.</p>
         </section>
+
+        <BlockedList />
       </main>
     </div>
   );

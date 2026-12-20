@@ -4,8 +4,8 @@ import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.common.response.ApiResponse;
 import com.socialnetwork.common.security.CustomUserDetails;
-import com.socialnetwork.module.relationship.internal.dto.response.BlockedUserResponse;
 import com.socialnetwork.module.relationship.internal.dto.response.FriendshipResponse;
+import com.socialnetwork.module.relationship.internal.dto.response.UserCardResponse;
 import com.socialnetwork.module.relationship.internal.service.FriendshipService;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -26,228 +27,119 @@ public class FriendshipController {
 
     private final FriendshipService friendshipService;
 
-    /**
-     * Gửi lời mời kết bạn
-     * POST /api/relationships/friends/{targetUserId}
-     */
+    // ============================================================
+    // ACTIONS
+    // ============================================================
+
+    /** POST /api/relationships/friends/{targetUserId} */
     @PostMapping("/friends/{targetUserId}")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<FriendshipResponse> sendRequest(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        FriendshipResponse data =
-                friendshipService.sendRequest(
-                        currentUserId,
-                        targetUserId
-                );
-
-        return ApiResponse.success(
-                "Gửi lời mời kết bạn thành công.",
-                data
-        );
+        FriendshipResponse data = friendshipService.sendRequest(requireUser(userDetails), targetUserId);
+        return ApiResponse.success("Gửi lời mời kết bạn thành công.", data);
     }
 
-    /**
-     * Chấp nhận lời mời kết bạn
-     * POST /api/relationships/friends/{requesterId}/accept
-     */
+    /** POST /api/relationships/friends/{requesterId}/accept */
     @PostMapping("/friends/{requesterId}/accept")
-    @ResponseStatus(HttpStatus.OK)
     public ApiResponse<FriendshipResponse> acceptRequest(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID requesterId
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        FriendshipResponse data =
-                friendshipService.acceptRequest(
-                        currentUserId,
-                        requesterId
-                );
-
-        return ApiResponse.success(
-                "Đã chấp nhận lời mời kết bạn.",
-                data
-        );
+        FriendshipResponse data = friendshipService.acceptRequest(requireUser(userDetails), requesterId);
+        return ApiResponse.success("Đã chấp nhận lời mời kết bạn.", data);
     }
 
-    /**
-     * Xóa lời mời kết bạn nhận được
-     * DELETE /api/relationships/friends/{requesterId}/request
-     */
+    /** DELETE /api/relationships/friends/{requesterId}/request */
     @DeleteMapping("/friends/{requesterId}/request")
-    @ResponseStatus(HttpStatus.OK)
     public ApiResponse<Void> rejectRequest(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID requesterId
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        friendshipService.rejectRequest(
-                currentUserId,
-                requesterId
-        );
-
-        return ApiResponse.success(
-                "Đã xóa lời mời kết bạn."
-        );
+        friendshipService.rejectRequest(requireUser(userDetails), requesterId);
+        return ApiResponse.success("Đã xóa lời mời kết bạn.");
     }
 
-    /**
-     * Hủy lời mời kết bạn đã gửi
-     * DELETE /api/relationships/friends/{targetUserId}/cancel
-     */
+    /** DELETE /api/relationships/friends/{targetUserId}/cancel */
     @DeleteMapping("/friends/{targetUserId}/cancel")
-    @ResponseStatus(HttpStatus.OK)
     public ApiResponse<Void> cancelRequest(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID targetUserId
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        friendshipService.cancelRequest(
-                currentUserId,
-                targetUserId
-        );
-
-        return ApiResponse.success(
-                "Đã hủy lời mời kết bạn."
-        );
+        friendshipService.cancelRequest(requireUser(userDetails), targetUserId);
+        return ApiResponse.success("Đã hủy lời mời kết bạn.");
     }
 
-    /**
-     * Hủy kết bạn
-     * DELETE /api/relationships/friends/{friendId}
-     */
+    /** DELETE /api/relationships/friends/{friendId} */
     @DeleteMapping("/friends/{friendId}")
-    @ResponseStatus(HttpStatus.OK)
     public ApiResponse<Void> unfriend(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable UUID friendId
     ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        friendshipService.unfriend(
-                currentUserId,
-                friendId
-        );
-
-        return ApiResponse.success(
-                "Đã hủy kết bạn."
-        );
+        friendshipService.unfriend(requireUser(userDetails), friendId);
+        return ApiResponse.success("Đã hủy kết bạn.");
     }
 
-    /**
-     * Lấy danh sách bạn bè
-     * GET /api/relationships/friends?page=0&size=20
-     */
+    // ============================================================
+    // LISTS (trả thẻ người dùng: tên, avatar, số bạn chung)
+    // ============================================================
+
+    /** GET /api/relationships/friends?page=0&size=20 */
     @GetMapping("/friends")
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Page<FriendshipResponse>> getFriends(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            Pageable pageable
-    ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        Page<FriendshipResponse> data =
-                friendshipService.getFriends(
-                        currentUserId,
-                        pageable
-                );
-
-        return ApiResponse.success(data);
-    }
-
-
-    /**
-     * Lấy lời mời kết bạn nhận được
-     * GET /api/relationships/friends/requests/received
-     */
-    @GetMapping("/friends/requests/received")
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Page<FriendshipResponse>> getReceivedRequests(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            Pageable pageable
-    ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        Page<FriendshipResponse> data =
-                friendshipService.getReceivedRequests(
-                        currentUserId,
-                        pageable
-                );
-
-        return ApiResponse.success(data);
-    }
-
-    /**
-     * Lấy lời mời kết bạn đã gửi
-     * GET /api/relationships/friends/requests/sent
-     */
-    @GetMapping("/friends/requests/sent")
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Page<FriendshipResponse>> getSentRequests(
-            @AuthenticationPrincipal CustomUserDetails userDetails,
-            Pageable pageable
-    ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        Page<FriendshipResponse> data =
-                friendshipService.getSentRequests(
-                        currentUserId,
-                        pageable
-                );
-
-        return ApiResponse.success(data);
-    }
-
-    /**
-     * Đếm số lượng bạn bè
-     * GET /api/relationships/friends/count
-     */
-    @GetMapping("/friends/count")
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Long> countFriends(
-            @AuthenticationPrincipal CustomUserDetails userDetails
-    ) {
-        UUID currentUserId = userDetails.getUserId();
-
-        long data =
-                friendshipService.countFriends(currentUserId);
-
-        return ApiResponse.success(data);
-    }
-
-    @GetMapping("/blocks")
-    @ResponseStatus(HttpStatus.OK)
-    public ApiResponse<Page<BlockedUserResponse>> getBlockedUsers(
+    public ApiResponse<Page<UserCardResponse>> getFriends(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @ParameterObject
-            @PageableDefault(
-                    size = 10,
-                    sort = "createdAt",
-                    direction = Sort.Direction.DESC
-            )
+            @PageableDefault(size = 20, sort = "updatedAt", direction = Sort.Direction.DESC)
             Pageable pageable
     ) {
+        return ApiResponse.success(friendshipService.getFriends(requireUser(userDetails), pageable));
+    }
+
+    /** GET /api/relationships/friends/requests/received */
+    @GetMapping("/friends/requests/received")
+    public ApiResponse<Page<UserCardResponse>> getReceivedRequests(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @ParameterObject
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
+            Pageable pageable
+    ) {
+        return ApiResponse.success(friendshipService.getReceivedRequests(requireUser(userDetails), pageable));
+    }
+
+    /** GET /api/relationships/friends/requests/sent */
+    @GetMapping("/friends/requests/sent")
+    public ApiResponse<Page<UserCardResponse>> getSentRequests(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @ParameterObject
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
+            Pageable pageable
+    ) {
+        return ApiResponse.success(friendshipService.getSentRequests(requireUser(userDetails), pageable));
+    }
+
+    /** GET /api/relationships/suggestions?limit=20 — bạn của bạn, nhiều bạn chung xếp trước */
+    @GetMapping("/suggestions")
+    public ApiResponse<List<UserCardResponse>> getSuggestions(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(defaultValue = "20") int limit
+    ) {
+        return ApiResponse.success(friendshipService.getSuggestions(requireUser(userDetails), limit));
+    }
+
+    /** GET /api/relationships/friends/count */
+    @GetMapping("/friends/count")
+    public ApiResponse<Long> countFriends(@AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ApiResponse.success(friendshipService.countFriends(requireUser(userDetails)));
+    }
+
+    // ============================================================
+
+    private static UUID requireUser(CustomUserDetails userDetails) {
         if (userDetails == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-
-        UUID currentUserId = userDetails.getUserId();
-
-        Page<BlockedUserResponse> response =
-                friendshipService.getBlockedUsers(
-                        currentUserId,
-                        pageable
-                );
-
-        return ApiResponse.success(
-                "Lấy danh sách người đã chặn thành công",
-                response
-        );
+        return userDetails.getUserId();
     }
 }
