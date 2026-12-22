@@ -47,4 +47,8 @@ public class Notification extends BaseEntity {
     @Builder.Default
     @Column(name = "is_read", nullable = false)
     private boolean read = false;
+
+    @Builder.Default
+    @Column(name = "actor_count", nullable = false)
+    private int actorCount = 1;
 }

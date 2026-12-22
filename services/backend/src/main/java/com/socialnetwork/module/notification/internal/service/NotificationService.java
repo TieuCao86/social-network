@@ -1,30 +1,23 @@
 package com.socialnetwork.module.notification.internal.service;
 
+import com.socialnetwork.common.pagination.CursorPage;
 import com.socialnetwork.module.notification.internal.dto.response.NotificationResponse;
 import com.socialnetwork.module.notification.internal.entity.NotificationType;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 
 import java.util.UUID;
 
 public interface NotificationService {
 
-    NotificationResponse createNotification(
-            UUID recipientId,
-            UUID actorId,
-            NotificationType type,
-            UUID referenceId,
-            String content
-    );
+    /** Tạo (hoặc gom) thông báo rồi đẩy realtime + push sau khi commit. Bỏ qua nếu tự gây ra hoặc đang chặn nhau. */
+    void notify(UUID recipientId, UUID actorId, NotificationType type, UUID referenceId);
 
-    Page<NotificationResponse> getNotifications(
-            UUID userId,
-            Pageable pageable
-    );
+    CursorPage<NotificationResponse> getNotifications(UUID me, String cursor, int size);
 
-    long getUnreadCount(UUID userId);
+    long getUnreadCount(UUID me);
 
-    void markAsRead(UUID userId, UUID notificationId);
+    void markAsRead(UUID me, UUID notificationId);
 
-    int markAllAsRead(UUID userId);
+    int markAllAsRead(UUID me);
+
+    void removeBetween(UUID a, UUID b);
 }

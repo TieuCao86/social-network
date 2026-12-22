@@ -1,394 +1,216 @@
-
 package com.socialnetwork.module.notification.internal.service.impl;
 
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
+import com.socialnetwork.common.pagination.CursorPage;
+import com.socialnetwork.module.file.api.FileQueryApi;
 import com.socialnetwork.module.notification.internal.dto.response.NotificationResponse;
 import com.socialnetwork.module.notification.internal.entity.Notification;
 import com.socialnetwork.module.notification.internal.entity.NotificationType;
-import com.socialnetwork.module.notification.internal.mapper.NotificationMapper;
 import com.socialnetwork.module.notification.internal.repository.NotificationRepository;
+import com.socialnetwork.module.notification.realtime.NotificationDispatcher;
+import com.socialnetwork.module.relationship.api.FriendshipStatus;
+import com.socialnetwork.module.relationship.api.GraphQueryApi;
+import com.socialnetwork.module.user.api.UserQueryApi;
+import com.socialnetwork.module.user.api.UserSummary;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class NotificationServiceImplTest {
 
-    @Mock
-    private NotificationRepository notificationRepository;
+    @Mock private NotificationRepository repo;
+    @Mock private UserQueryApi userQueryApi;
+    @Mock private FileQueryApi fileQueryApi;
+    @Mock private GraphQueryApi graphQueryApi;
+    @Mock private NotificationDispatcher dispatcher;
 
-    @Mock
-    private NotificationMapper notificationMapper;
+    @InjectMocks private NotificationServiceImpl service;
 
-    @InjectMocks
-    private NotificationServiceImpl notificationService;
-
-    private UUID recipientId;
-    private UUID actorId;
-    private UUID notificationId;
-    private UUID referenceId;
-
-    private Notification mockNotification;
-    private NotificationResponse mockResponse;
+    private UUID me;
+    private UUID actor;
+    private UUID postId;
 
     @BeforeEach
     void setUp() {
-        recipientId = UUID.randomUUID();
-        actorId = UUID.randomUUID();
-        notificationId = UUID.randomUUID();
-        referenceId = UUID.randomUUID();
+        me = UUID.randomUUID();
+        actor = UUID.randomUUID();
+        postId = UUID.randomUUID();
+    }
 
-        mockNotification = Notification.builder()
-                .id(notificationId)
-                .recipientId(recipientId)
-                .actorId(actorId)
-                .type(NotificationType.FRIEND_POST)
-                .referenceId(referenceId)
-                .content("Bạn bè vừa đăng bài viết")
-                .read(false)
+    private void givenActor(UUID id, String fullName) {
+        when(userQueryApi.findSummaries(List.of(id)))
+                .thenReturn(Map.of(id, new UserSummary(id, "u" + id.toString().substring(0, 4), fullName, null)));
+    }
+
+    private void givenSaveAssignsId() {
+        when(repo.save(any(Notification.class))).thenAnswer(inv -> {
+            Notification n = inv.getArgument(0);
+            n.setId(UUID.randomUUID());
+            n.setCreatedAt(Instant.now());
+            return n;
+        });
+    }
+
+    private Notification existingGroup(UUID lastActor, int count) {
+        return Notification.builder()
+                .id(UUID.randomUUID())
+                .recipientId(me)
+                .actorId(lastActor)
+                .type(NotificationType.POST_REACTION)
+                .referenceId(postId)
+                .actorCount(count)
+                .content("x")
                 .build();
-
-        mockResponse = NotificationResponse.builder()
-                .id(notificationId)
-                .actorId(actorId)
-                .type(NotificationType.FRIEND_POST)
-                .referenceId(referenceId)
-                .content("Bạn bè vừa đăng bài viết")
-                .read(false)
-                .build();
     }
 
-    // =======================================================
-    // CREATE NOTIFICATION
-    // =======================================================
-
-    @Nested
-    @DisplayName("Tests cho createNotification()")
-    class CreateNotificationTests {
-
-        @Test
-        @DisplayName("createNotification - Thành công")
-        void createNotification_Success() {
-
-            when(notificationRepository.save(any(Notification.class)))
-                    .thenReturn(mockNotification);
-
-            when(notificationMapper.toResponse(mockNotification))
-                    .thenReturn(mockResponse);
-
-            NotificationResponse result =
-                    notificationService.createNotification(
-                            recipientId,
-                            actorId,
-                            NotificationType.FRIEND_POST,
-                            referenceId,
-                            "Bạn bè vừa đăng bài viết"
-                    );
-
-            assertNotNull(result);
-            assertEquals(notificationId, result.getId());
-            assertEquals(actorId, result.getActorId());
-
-            verify(notificationRepository).save(argThat(notification ->
-                    notification.getRecipientId().equals(recipientId)
-                            && notification.getActorId().equals(actorId)
-                            && notification.getType() == NotificationType.FRIEND_POST
-                            && notification.getReferenceId().equals(referenceId)
-                            && notification.getContent()
-                            .equals("Bạn bè vừa đăng bài viết")
-                            && !notification.isRead()
-            ));
-
-            verify(notificationMapper).toResponse(mockNotification);
-        }
-
-        @Test
-        @DisplayName("createNotification - Không tạo thông báo cho chính mình")
-        void createNotification_SameUser_ReturnsNull() {
-
-            NotificationResponse result =
-                    notificationService.createNotification(
-                            recipientId,
-                            recipientId,
-                            NotificationType.FRIEND_POST,
-                            referenceId,
-                            "Nội dung"
-                    );
-
-            assertNull(result);
-
-            verifyNoInteractions(
-                    notificationRepository,
-                    notificationMapper
-            );
-        }
+    @Test
+    @DisplayName("Tự tác động lên chính mình -> không tạo gì")
+    void notify_Self_Ignored() {
+        service.notify(me, me, NotificationType.POST_REACTION, postId);
+        verifyNoInteractions(repo, dispatcher, userQueryApi);
     }
 
-    // =======================================================
-    // GET NOTIFICATIONS
-    // =======================================================
+    @Test
+    @DisplayName("Đang chặn nhau -> không tạo")
+    void notify_Blocked_Ignored() {
+        when(graphQueryApi.findFriendshipStatus(me, actor)).thenReturn(Optional.of(FriendshipStatus.BLOCKED));
 
-    @Nested
-    @DisplayName("Tests cho getNotifications()")
-    class GetNotificationsTests {
+        service.notify(me, actor, NotificationType.FRIEND_REQUEST, actor);
 
-        @Test
-        @DisplayName("getNotifications - Thành công")
-        void getNotifications_Success() {
-
-            Pageable pageable = PageRequest.of(0, 10);
-
-            Page<Notification> notificationPage =
-                    new PageImpl<>(List.of(mockNotification), pageable, 1);
-
-            when(notificationRepository
-                    .findByRecipientIdOrderByCreatedAtDesc(
-                            recipientId,
-                            pageable
-                    ))
-                    .thenReturn(notificationPage);
-
-            when(notificationMapper.toResponse(mockNotification))
-                    .thenReturn(mockResponse);
-
-            Page<NotificationResponse> result =
-                    notificationService.getNotifications(
-                            recipientId,
-                            pageable
-                    );
-
-            assertNotNull(result);
-            assertEquals(1, result.getTotalElements());
-            assertEquals(notificationId, result.getContent().get(0).getId());
-
-            verify(notificationRepository)
-                    .findByRecipientIdOrderByCreatedAtDesc(
-                            recipientId,
-                            pageable
-                    );
-
-            verify(notificationMapper).toResponse(mockNotification);
-        }
-
-        @Test
-        @DisplayName("getNotifications - Không có thông báo")
-        void getNotifications_EmptyPage() {
-
-            Pageable pageable = PageRequest.of(0, 10);
-
-            when(notificationRepository
-                    .findByRecipientIdOrderByCreatedAtDesc(
-                            recipientId,
-                            pageable
-                    ))
-                    .thenReturn(Page.empty(pageable));
-
-            Page<NotificationResponse> result =
-                    notificationService.getNotifications(
-                            recipientId,
-                            pageable
-                    );
-
-            assertNotNull(result);
-            assertTrue(result.isEmpty());
-
-            verify(notificationRepository)
-                    .findByRecipientIdOrderByCreatedAtDesc(
-                            recipientId,
-                            pageable
-                    );
-
-            verifyNoInteractions(notificationMapper);
-        }
+        verify(repo, never()).save(any());
+        verifyNoInteractions(dispatcher);
     }
 
-    // =======================================================
-    // GET UNREAD COUNT
-    // =======================================================
+    @Test
+    @DisplayName("Lời mời kết bạn -> tạo mới, đẩy realtime kèm số chưa đọc")
+    void notify_FriendRequest_CreatesAndDispatches() {
+        givenActor(actor, "An");
+        givenSaveAssignsId();
+        when(repo.countByRecipientIdAndReadFalse(me)).thenReturn(3L);
 
-    @Nested
-    @DisplayName("Tests cho getUnreadCount()")
-    class GetUnreadCountTests {
+        service.notify(me, actor, NotificationType.FRIEND_REQUEST, actor);
 
-        @Test
-        @DisplayName("getUnreadCount - Có thông báo chưa đọc")
-        void getUnreadCount_Success() {
-
-            when(notificationRepository
-                    .countByRecipientIdAndReadFalse(recipientId))
-                    .thenReturn(5L);
-
-            long result =
-                    notificationService.getUnreadCount(recipientId);
-
-            assertEquals(5L, result);
-
-            verify(notificationRepository)
-                    .countByRecipientIdAndReadFalse(recipientId);
-        }
-
-        @Test
-        @DisplayName("getUnreadCount - Không có thông báo chưa đọc")
-        void getUnreadCount_Zero() {
-
-            when(notificationRepository
-                    .countByRecipientIdAndReadFalse(recipientId))
-                    .thenReturn(0L);
-
-            long result =
-                    notificationService.getUnreadCount(recipientId);
-
-            assertEquals(0L, result);
-
-            verify(notificationRepository)
-                    .countByRecipientIdAndReadFalse(recipientId);
-        }
+        verify(repo).save(argThat(n -> n.getRecipientId().equals(me)
+                && n.getActorCount() == 1
+                && n.getContent().equals("An đã gửi cho bạn lời mời kết bạn.")));
+        verify(repo, never()).findFirstByRecipientIdAndTypeAndReferenceIdAndReadFalseOrderByCreatedAtDesc(any(), any(), any());
+        verify(dispatcher).afterCommit(eq(me),
+                argThat((NotificationResponse r) -> r.getType() == NotificationType.FRIEND_REQUEST
+                        && "An".equals(r.getActor().fullName())),
+                eq(3L));
     }
 
-    // =======================================================
-    // MARK AS READ
-    // =======================================================
+    @Test
+    @DisplayName("Cảm xúc: người MỚI -> gom vào nhóm chưa đọc, tăng số người")
+    void notify_Reaction_GroupsNewActor() {
+        Notification old = existingGroup(UUID.randomUUID(), 2);
+        when(repo.findFirstByRecipientIdAndTypeAndReferenceIdAndReadFalseOrderByCreatedAtDesc(
+                me, NotificationType.POST_REACTION, postId)).thenReturn(Optional.of(old));
+        givenActor(actor, "Bình");
+        givenSaveAssignsId();
 
-    @Nested
-    @DisplayName("Tests cho markAsRead()")
-    class MarkAsReadTests {
+        service.notify(me, actor, NotificationType.POST_REACTION, postId);
 
-        @Test
-        @DisplayName("markAsRead - Thành công")
-        void markAsRead_Success() {
-
-            when(notificationRepository.findById(notificationId))
-                    .thenReturn(Optional.of(mockNotification));
-
-            notificationService.markAsRead(recipientId, notificationId);
-
-            assertTrue(mockNotification.isRead());
-
-            verify(notificationRepository).findById(notificationId);
-            verify(notificationRepository).save(mockNotification);
-        }
-
-        @Test
-        @DisplayName("markAsRead - Không tìm thấy thông báo")
-        void markAsRead_NotFound_ThrowsException() {
-
-            when(notificationRepository.findById(notificationId))
-                    .thenReturn(Optional.empty());
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> notificationService.markAsRead(
-                            recipientId,
-                            notificationId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.RESOURCE_NOT_FOUND,
-                    exception.getErrorCode()
-            );
-
-            verify(notificationRepository).findById(notificationId);
-            verify(notificationRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("markAsRead - Người khác đánh dấu thông báo")
-        void markAsRead_WrongRecipient_ThrowsException() {
-
-            UUID otherUserId = UUID.randomUUID();
-
-            when(notificationRepository.findById(notificationId))
-                    .thenReturn(Optional.of(mockNotification));
-
-            BusinessException exception = assertThrows(
-                    BusinessException.class,
-                    () -> notificationService.markAsRead(
-                            otherUserId,
-                            notificationId
-                    )
-            );
-
-            assertEquals(
-                    ErrorCode.RESOURCE_NOT_FOUND,
-                    exception.getErrorCode()
-            );
-
-            verify(notificationRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("markAsRead - Thông báo đã đọc")
-        void markAsRead_AlreadyRead() {
-
-            mockNotification.setRead(true);
-
-            when(notificationRepository.findById(notificationId))
-                    .thenReturn(Optional.of(mockNotification));
-
-            notificationService.markAsRead(recipientId, notificationId);
-
-            assertTrue(mockNotification.isRead());
-
-            verify(notificationRepository).findById(notificationId);
-            verify(notificationRepository, never()).save(any());
-        }
+        verify(repo).delete(old);
+        verify(repo).save(argThat(n -> n.getActorCount() == 3
+                && n.getActorId().equals(actor)
+                && n.getContent().equals("Bình và 2 người khác đã bày tỏ cảm xúc về bài viết của bạn.")));
     }
 
-    // =======================================================
-    // MARK ALL AS READ
-    // =======================================================
+    @Test
+    @DisplayName("Cảm xúc: CÙNG người như lần trước -> không tăng số người")
+    void notify_Reaction_SameActorKeepsCount() {
+        Notification old = existingGroup(actor, 2);
+        when(repo.findFirstByRecipientIdAndTypeAndReferenceIdAndReadFalseOrderByCreatedAtDesc(
+                me, NotificationType.POST_REACTION, postId)).thenReturn(Optional.of(old));
+        givenActor(actor, "Bình");
+        givenSaveAssignsId();
 
-    @Nested
-    @DisplayName("Tests cho markAllAsRead()")
-    class MarkAllAsReadTests {
+        service.notify(me, actor, NotificationType.POST_REACTION, postId);
 
-        @Test
-        @DisplayName("markAllAsRead - Cập nhật thành công")
-        void markAllAsRead_Success() {
+        verify(repo).save(argThat(n -> n.getActorCount() == 2));
+    }
 
-            when(notificationRepository.markAllAsRead(recipientId))
-                    .thenReturn(5);
+    @Test
+    @DisplayName("Actor đã bị xoá -> bỏ qua")
+    void notify_ActorMissing_Ignored() {
+        when(userQueryApi.findSummaries(List.of(actor))).thenReturn(Map.of());
 
-            int result = notificationService.markAllAsRead(recipientId);
+        service.notify(me, actor, NotificationType.NEW_FOLLOWER, actor);
 
-            assertEquals(5, result);
+        verify(repo, never()).save(any());
+    }
 
-            verify(notificationRepository)
-                    .markAllAsRead(recipientId);
-        }
+    @Test
+    @DisplayName("Đánh dấu đã đọc thông báo không phải của mình -> 404, không đẩy gì")
+    void markAsRead_NotMine_404() {
+        UUID id = UUID.randomUUID();
+        when(repo.markRead(id, me)).thenReturn(0);
 
-        @Test
-        @DisplayName("markAllAsRead - Không có thông báo cần cập nhật")
-        void markAllAsRead_NoNotifications() {
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.markAsRead(me, id));
 
-            when(notificationRepository.markAllAsRead(recipientId))
-                    .thenReturn(0);
+        assertEquals(ErrorCode.RESOURCE_NOT_FOUND, ex.getErrorCode());
+        verifyNoInteractions(dispatcher);
+    }
 
-            int result = notificationService.markAllAsRead(recipientId);
+    @Test
+    @DisplayName("Đánh dấu đã đọc -> đẩy số chưa đọc mới cho các tab khác")
+    void markAsRead_PushesUnread() {
+        UUID id = UUID.randomUUID();
+        when(repo.markRead(id, me)).thenReturn(1);
+        when(repo.countByRecipientIdAndReadFalse(me)).thenReturn(4L);
 
-            assertEquals(0, result);
+        service.markAsRead(me, id);
 
-            verify(notificationRepository)
-                    .markAllAsRead(recipientId);
-        }
+        verify(dispatcher).unreadChanged(me, 4L);
+    }
+
+    @Test
+    @DisplayName("Đọc tất cả -> đẩy 0")
+    void markAllAsRead_PushesZero() {
+        when(repo.markAllAsRead(me)).thenReturn(5);
+
+        assertEquals(5, service.markAllAsRead(me));
+        verify(dispatcher).unreadChanged(me, 0L);
+    }
+
+    @Test
+    @DisplayName("Danh sách: lấy dư 1 để biết còn trang, ghép actor theo lô")
+    void getNotifications_HasNext() {
+        Instant base = Instant.parse("2026-12-20T10:00:00Z");
+        List<Notification> rows = List.of(0, 1, 2).stream().map(i -> {
+            Notification n = Notification.builder()
+                    .id(UUID.randomUUID()).recipientId(me).actorId(actor)
+                    .type(NotificationType.NEW_FOLLOWER).referenceId(actor).content("c").build();
+            n.setCreatedAt(base.minusSeconds(i * 60L));
+            return n;
+        }).toList();
+
+        when(repo.findPage(eq(me), any(), any(), any())).thenReturn(rows);
+        when(userQueryApi.findSummaries(List.of(actor)))
+                .thenReturn(Map.of(actor, new UserSummary(actor, "an", "An", null)));
+
+        CursorPage<NotificationResponse> page = service.getNotifications(me, null, 2);
+
+        assertEquals(2, page.items().size());
+        assertTrue(page.hasNext());
+        assertNotNull(page.nextCursor());
+        assertEquals("An", page.items().get(0).getActor().fullName());
     }
 }

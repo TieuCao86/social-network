@@ -71,3 +71,8 @@ app:
     secret: ${OTP_SECRET:${local.otp.secret}}
   mail:
     enabled: false
+  push:
+    expo:
+      enabled: false
+  websocket:
+    allowed-origins: "*"
