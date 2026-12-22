@@ -82,4 +82,10 @@ export const queryKeys = {
   search: {
     users: (q: string) => ["search", "users", q] as const,
   },
+
+  notifications: {
+    all: ["notifications"] as const,
+    list: () => [...queryKeys.notifications.all, "list"] as const,
+    unread: () => [...queryKeys.notifications.all, "unread"] as const,
+  },
 };

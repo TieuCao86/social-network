@@ -14,6 +14,7 @@ import { profile } from "../../../api/client";
 import { session } from "../../../auth/session";
 import { AuthImage } from "../../../components/ui/AuthImage";
 import { useAuth } from "../../../hooks/useAuth";
+import { unregisterPush } from "../../../notifications/push";
 
 type IconName = ComponentProps<typeof Feather>["name"];
 const BRAND = "#0d9488";
@@ -27,6 +28,7 @@ export default function MenuScreen() {
 
   const doLogout = async () => {
     try {
+      await unregisterPush();
       await logout.mutateAsync((await session.getRefreshToken()) ?? undefined);
     } catch {
       // vẫn đăng xuất phía client

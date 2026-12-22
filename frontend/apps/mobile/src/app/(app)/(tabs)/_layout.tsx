@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import type { ComponentProps } from "react";
 import type { ColorValue } from "react-native";
+import { notification } from "../../../api/client";
 
 type IconName = ComponentProps<typeof Feather>["name"];
 
@@ -15,6 +16,8 @@ function tabIcon(name: IconName) {
 }
 
 export default function TabsLayout() {
+  const { data: unread = 0 } = notification.useUnreadCount();
+
   return (
     <Tabs
       screenOptions={{
@@ -26,11 +29,35 @@ export default function TabsLayout() {
         headerShadowVisible: false,
       }}
     >
-      <Tabs.Screen name="feed" options={{ title: "Trang chủ", headerShown: false, tabBarIcon: tabIcon("home") }} />
-      <Tabs.Screen name="watch" options={{ title: "Phim", tabBarIcon: tabIcon("film") }} />
-      <Tabs.Screen name="groups" options={{ title: "Nhóm", tabBarIcon: tabIcon("users") }} />
-      <Tabs.Screen name="notifications" options={{ title: "Thông báo", tabBarIcon: tabIcon("bell") }} />
-      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarIcon: tabIcon("menu") }} />
+      <Tabs.Screen
+        name="feed"
+        options={{
+          title: "Trang chủ",
+          headerShown: false,
+          tabBarIcon: tabIcon("home"),
+        }}
+      />
+      <Tabs.Screen
+        name="watch"
+        options={{ title: "Phim", tabBarIcon: tabIcon("film") }}
+      />
+      <Tabs.Screen
+        name="groups"
+        options={{ title: "Nhóm", tabBarIcon: tabIcon("users") }}
+      />
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          title: "Thông báo",
+          tabBarIcon: tabIcon("bell"),
+          tabBarBadge: unread > 0 ? (unread > 99 ? "99+" : unread) : undefined,
+          tabBarBadgeStyle: { backgroundColor: "#e41e3f", fontSize: 11 },
+        }}
+      />
+      <Tabs.Screen
+        name="menu"
+        options={{ title: "Menu", tabBarIcon: tabIcon("menu") }}
+      />
     </Tabs>
   );
 }

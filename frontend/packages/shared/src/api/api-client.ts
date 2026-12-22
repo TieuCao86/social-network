@@ -16,6 +16,12 @@ export interface ApiClient {
     config?: AxiosRequestConfig,
   ): Promise<ApiResponse<T>>;
 
+  patch<T>(
+    url: string,
+    data?: unknown,
+    config?: AxiosRequestConfig,
+  ): Promise<ApiResponse<T>>;
+
   delete<T>(url: string, config?: AxiosRequestConfig): Promise<ApiResponse<T>>;
 }
 

@@ -7,10 +7,20 @@ import { SearchPage } from "./pages/SearchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { PostDetailPage } from "./pages/PostDetailPage";
 import { FriendsPage } from "./pages/FriendsPage";
+import { useLocation } from "react-router-dom";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { RealtimeBridge } from "./components/notification/RealtimeBridge";
+
+function RealtimeGate() {
+  const { pathname } = useLocation();
+  return pathname === "/login" ? null : <RealtimeBridge />;
+}
 
 function App() {
   return (
     <BrowserRouter>
+      <RealtimeGate />
+
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/home" element={<HomePage />} />
@@ -26,6 +36,8 @@ function App() {
         <Route path="/posts/:id" element={<PostDetailPage />} />
 
         <Route path="*" element={<Navigate to="/home" replace />} />
+
+        <Route path="/notifications" element={<NotificationsPage />} />
       </Routes>
     </BrowserRouter>
   );

@@ -8,9 +8,16 @@ import {
   createCommentHooks,
   createRelationshipHooks,
   createProfileHooks,
+  createNotificationHooks,
+  wsUrlFrom
 } from "@social/shared";
 
-export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
+
+// WebSocket cần URL tuyệt đối: cùng origin thì lấy từ địa chỉ trang hiện tại
+export const WS_URL = API_URL
+  ? wsUrlFrom(API_URL)
+  : `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws`;
 
 const axiosClient = createApiClient(API_URL, { withCredentials: true });
 
@@ -49,3 +56,4 @@ export const post = createPostHooks(apiClient);
 export const comment = createCommentHooks(apiClient);
 export const relationship = createRelationshipHooks(apiClient);
 export const profile = createProfileHooks(apiClient);
+export const notification = createNotificationHooks(apiClient);

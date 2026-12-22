@@ -37,7 +37,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Ứng dụng cần truy cập ảnh để đổi ảnh đại diện và ảnh bìa."
-        }
+        },
+        "expo-notifications"
       ]
     ],
     "experiments": {

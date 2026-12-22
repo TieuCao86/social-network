@@ -6,7 +6,6 @@ import {
   Users,
   Gamepad2,
   MessageSquare,
-  Bell,
   Search,
   Settings,
   HelpCircle,
@@ -21,6 +20,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { auth, profile } from "../../api/client";
 import { Avatar } from "./Avatar";
 import logoImg from "../../assets/logo.png";
+import { NotificationBell } from "../notification/NotificationBell";
 
 interface NavbarProps {
   activeTab: string;
@@ -188,13 +188,7 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
 
       {/* 3. Thông báo, Tin nhắn, Avatar */}
       <div className="flex items-center space-x-2 md:space-x-3 justify-end">
-        <button
-          onClick={soon("Thông báo")}
-          className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center hover:bg-gray-300 transition"
-          aria-label="Thông báo"
-        >
-          <Bell className="w-5 h-5 text-gray-800" />
-        </button>
+        <NotificationBell />
 
         <button
           onClick={soon("Tin nhắn")}

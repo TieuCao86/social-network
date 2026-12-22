@@ -1,0 +1,63 @@
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+
+server:
+  # Đứng sau nginx: đọc X-Forwarded-* để biết request gốc là http hay https
+  forward-headers-strategy: framework
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    com.socialnetwork: INFO
+
+management:
+  health:
+    mail:
+      enabled: false
+
+app:
+  cookie:
+    secure: ${COOKIE_SECURE:true}
+  websocket:
+    allowed-origins: ${APP_ORIGIN}
+  push:
+    expo:
+      enabled: ${EXPO_PUSH_ENABLED:false}
+  mail:
+    enabled: ${MAIL_ENABLED:false}
+  file:
+    storage-dir: /app/uploads

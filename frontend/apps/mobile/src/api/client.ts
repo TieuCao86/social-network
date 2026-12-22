@@ -7,6 +7,7 @@ import {
   createPostHooks,
   createProfileHooks,
   createRelationshipHooks,
+  createNotificationHooks,
   type ApiResponse,
   type LoginResponse,
 } from "@social/shared";
@@ -71,3 +72,4 @@ export const profile = createProfileHooks(apiClient);
 export const relationship = createRelationshipHooks(apiClient);
 export const post = createPostHooks(apiClient);
 export const comment = createCommentHooks(apiClient);
+export const notification = createNotificationHooks(apiClient);

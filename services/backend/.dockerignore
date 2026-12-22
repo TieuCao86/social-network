@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+uploads/
+logs/
+.env*
+src/main/resources/application-local.yml
