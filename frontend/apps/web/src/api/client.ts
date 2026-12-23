@@ -25,6 +25,20 @@ export const WS_CROSS_ORIGIN = !!import.meta.env.VITE_WS_URL;
 
 const axiosClient = createApiClient(API_URL, { withCredentials: true });
 
+const PUBLIC_PATHS = ["/login", "/register"];
+
+// (1) GẮN TRƯỚC: refresh khi 401
+attachRefreshInterceptor(axiosClient, {
+  refresh: () => refreshClient.post("/api/auth/refresh").then(() => undefined),
+  withLock: (fn) =>
+    "locks" in navigator ? navigator.locks.request("auth-refresh", fn) : fn(),
+  onSessionExpired: () => {
+    if (!PUBLIC_PATHS.includes(window.location.pathname)) {
+      window.location.href = "/login";
+    }
+  },
+});
+
 // Instance riêng cho refresh: tạo cũng bằng createApiClient, KHÔNG gắn interceptor
 const refreshClient = createApiClient(API_URL, {
   withCredentials: true,

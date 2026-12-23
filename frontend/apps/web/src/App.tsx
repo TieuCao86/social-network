@@ -14,7 +14,7 @@ import { RegisterPage } from "./pages/RegisterPage";
 
 function RealtimeGate() {
   const { pathname } = useLocation();
-  return pathname === "/login" ? null : <RealtimeBridge />;
+  return pathname === "/login" || pathname === "/register" ? null : <RealtimeBridge />;
 }
 
 function App() {
