@@ -3,6 +3,7 @@ package com.socialnetwork.config;
 import com.socialnetwork.common.security.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -18,6 +19,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Configuration
@@ -25,6 +27,10 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+
+    /** Origin bổ sung khi deploy (VD domain Vercel), cách nhau dấu phẩy. Trống khi chạy local. */
+    @Value("${app.cors.extra-origins:}")
+    private List<String> extraCorsOrigins;
 
     @Bean
     public SecurityFilterChain securityFilterChain(
@@ -70,15 +76,15 @@ public class SecurityConfig {
                         // 2. PUBLIC API ĐĂNG KÝ USER
                         .requestMatchers(HttpMethod.POST, "/api/users").permitAll()
 
-                                // POSTS (giống Facebook): chưa đăng nhập chỉ xem được từng bài và trang bài của một người.
-                                // Feed bắt buộc đăng nhập. PHẢI đặt TRƯỚC rule bên dưới vì "/api/posts/feed"
-                                // cũng khớp mẫu "/api/posts/{id}".
-                                .requestMatchers(HttpMethod.GET, "/api/posts/feed").authenticated()
-                                .requestMatchers(
-                                        HttpMethod.GET,
-                                        "/api/posts/{id}",
-                                        "/api/posts/user/{authorId}"
-                                ).permitAll()
+                        // POSTS: chưa đăng nhập chỉ xem được từng bài và trang bài của một người.
+                        // Feed bắt buộc đăng nhập. PHẢI đặt TRƯỚC rule bên dưới vì "/api/posts/feed"
+                        // cũng khớp mẫu "/api/posts/{id}".
+                        .requestMatchers(HttpMethod.GET, "/api/posts/feed").authenticated()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/posts/{id}",
+                                "/api/posts/user/{authorId}"
+                        ).permitAll()
 
                         // 3. ADMIN APIS
                         .requestMatchers("/api/admin/**")
@@ -96,6 +102,7 @@ public class SecurityConfig {
                                 "ADMIN"
                         )
 
+                        // /api/realtime/token, /api/files/** ... rơi vào đây → cần đăng nhập
                         .anyRequest()
                         .authenticated()
                 )
@@ -112,8 +119,8 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
 
-        // Bổ sung đầy đủ các port frontend: Vite Web (5173), Expo Web (8081, 19006), Mobile local
-        configuration.setAllowedOriginPatterns(List.of(
+        // Origin khi dev: Vite Web (5173), Expo Web (8081, 19006), Mobile local
+        List<String> origins = new ArrayList<>(List.of(
                 "http://localhost:5173",
                 "http://127.0.0.1:5173",
                 "http://localhost:8081",
@@ -121,10 +128,17 @@ public class SecurityConfig {
                 "http://localhost:19006",
                 "http://127.0.0.1:19006",
                 "http://localhost:3000",
-                "http://10.0.2.2:*",       // Dành cho Android Emulator
-                "http://192.168.*:*"       // Dành cho thiết bị thật qua mạng LAN Wi-Fi
+                "http://10.0.2.2:*",       // Android Emulator
+                "http://192.168.*:*"       // Thiết bị thật qua mạng LAN Wi-Fi
         ));
 
+        // Origin khi deploy, lấy từ biến môi trường CORS_ORIGINS
+        extraCorsOrigins.stream()
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .forEach(origins::add);
+
+        configuration.setAllowedOriginPatterns(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setExposedHeaders(List.of("Set-Cookie", "Authorization"));

@@ -13,4 +13,6 @@ public interface FileService {
     Resource load(UUID fileId);
 
     FileResponse getFile(UUID fileId);
+
+    java.util.Optional<java.net.URI> remoteUrl(java.util.UUID fileId);
 }

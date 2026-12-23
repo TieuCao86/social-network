@@ -9,15 +9,19 @@ import {
   createRelationshipHooks,
   createProfileHooks,
   createNotificationHooks,
-  wsUrlFrom
+  wsUrlFrom,
 } from "@social/shared";
 
 export const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
 
-// WebSocket cần URL tuyệt đối: cùng origin thì lấy từ địa chỉ trang hiện tại
-export const WS_URL = API_URL
-  ? wsUrlFrom(API_URL)
-  : `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws`;
+/** WebSocket ở tên miền riêng (Render) khi có VITE_WS_URL; không thì cùng origin (Docker/nginx) */
+export const WS_URL: string =
+  import.meta.env.VITE_WS_URL ||
+  (API_URL
+    ? wsUrlFrom(API_URL)
+    : `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws`);
+
+export const WS_CROSS_ORIGIN = !!import.meta.env.VITE_WS_URL;
 
 const axiosClient = createApiClient(API_URL, { withCredentials: true });
 
@@ -49,6 +53,13 @@ axiosClient.interceptors.response.use(
 );
 
 export const apiClient = createAxiosApiClient(axiosClient);
+
+export const getWsToken = (): Promise<string | null> =>
+  axiosClient
+    .get<{ data: string }>("/api/realtime/token")
+    .then((res) => res.data.data ?? null)
+    .catch(() => null);
+
 setApiClient(apiClient);
 
 export const auth = createUseAuth(apiClient);

@@ -6,25 +6,21 @@ import com.socialnetwork.module.file.internal.dto.response.FileResponse;
 import com.socialnetwork.module.file.internal.entity.FileEntity;
 import com.socialnetwork.module.file.internal.repository.FileRepository;
 import com.socialnetwork.module.file.internal.service.FileService;
+import com.socialnetwork.module.file.internal.storage.FileStorage;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.tika.Tika;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import org.apache.tika.Tika;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.Locale;
+import java.net.URI;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-
-import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
@@ -32,23 +28,15 @@ import lombok.extern.slf4j.Slf4j;
 public class FileServiceImpl implements FileService {
 
     private static final Tika TIKA = new Tika();
-
     private static final long MAX_FILE_SIZE = 50L * 1024 * 1024;
 
     private static final Set<String> ALLOWED_TYPES = Set.of(
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-            "image/gif",
-            "video/mp4",
-            "video/webm"
+            "image/jpeg", "image/png", "image/webp", "image/gif",
+            "video/mp4", "video/webm", "video/quicktime"
     );
 
     private final FileRepository fileRepository;
-
-    @Value("${app.file.storage-dir:uploads}")
-    private String storageDir;
-
+    private final FileStorage storage;
 
     @Override
     @Transactional
@@ -56,103 +44,65 @@ public class FileServiceImpl implements FileService {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("File không được để trống");
         }
-
         if (file.getSize() > MAX_FILE_SIZE) {
             throw new IllegalArgumentException("Dung lượng file tối đa là 50 MB");
         }
 
         String originalName = file.getOriginalFilename();
-
         if (originalName == null || originalName.isBlank()) {
             originalName = "upload";
         }
 
+        String location = null;
+        boolean metadataSaved = false;
         try {
             String contentType;
-
-            // Kiểm tra nội dung thực tế của file
-            try (InputStream inputStream = file.getInputStream()) {
-                contentType = TIKA.detect(inputStream, originalName);
+            try (InputStream in = file.getInputStream()) {
+                contentType = TIKA.detect(in, originalName);   // kiểm tra nội dung thật
             }
-
             if (!ALLOWED_TYPES.contains(contentType)) {
-                throw new IllegalArgumentException(
-                        "Định dạng file không được hỗ trợ"
-                );
+                throw new IllegalArgumentException("Định dạng file không được hỗ trợ");
             }
 
-            String extension = getExtensionFromContentType(contentType);
-            String storedName = UUID.randomUUID() + extension;
+            String storedName = UUID.randomUUID() + extensionOf(contentType);
+            location = storage.save(storedName, file, contentType);
 
-            Path root = Paths.get(storageDir)
-                    .toAbsolutePath()
-                    .normalize();
-            Files.createDirectories(root);
+            FileEntity entity = new FileEntity();
+            entity.setOriginalName(originalName);
+            entity.setStoredName(storedName);
+            entity.setContentType(contentType);
+            entity.setSizeBytes(file.getSize());
+            entity.setStoragePath(location);
+            entity.setUploadedBy(userId);
 
-            Path destination = root.resolve(storedName).normalize();
+            entity = fileRepository.save(entity);
+            metadataSaved = true;
+            return toResponse(entity);
 
-            // Đảm bảo file không nằm ngoài thư mục upload
-            if (!destination.startsWith(root)) {
-                throw new IllegalArgumentException("Đường dẫn file không hợp lệ");
-            }
-
-            boolean fileWritten = false;
-            boolean metadataSaved = false;
-
-            try {
-                file.transferTo(destination);
-                fileWritten = true;
-
-                FileEntity entity = new FileEntity();
-                entity.setOriginalName(originalName);
-                entity.setStoredName(storedName);
-                entity.setContentType(contentType);
-                entity.setSizeBytes(file.getSize());
-                entity.setStoragePath(destination.toString());
-                entity.setUploadedBy(userId);
-
-                entity = fileRepository.save(entity);
-                metadataSaved = true;
-
-                return toResponse(entity);
-            } finally {
-                // Nếu lưu metadata thất bại, xóa file vật lý đã tạo
-                if (fileWritten && !metadataSaved) {
-                    try {
-                        Files.deleteIfExists(destination);
-                    } catch (IOException cleanupException) {
-                        // Nên ghi log để xử lý file rác còn sót
-                        log.error("Không thể xóa file sau khi upload thất bại: {}",
-                                destination, cleanupException);
-                    }
-                }
-            }
         } catch (IOException e) {
             throw new IllegalStateException("Không thể lưu file", e);
+        } finally {
+            // Lưu metadata thất bại → xoá file đã ghi để không còn rác
+            if (location != null && !metadataSaved) {
+                storage.delete(location);
+            }
         }
     }
 
     @Override
     @Transactional(readOnly = true)
     public Resource load(UUID fileId) {
-        FileEntity entity = findFile(fileId);
-
         try {
-            Path path = Paths.get(entity.getStoragePath())
-                    .toAbsolutePath()
-                    .normalize();
-
-            Resource resource = new UrlResource(path.toUri());
-
-            if (!resource.exists() || !resource.isReadable()) {
-                throw new IllegalStateException("File không tồn tại trên ổ đĩa");
-            }
-
-            return resource;
-
+            return storage.load(findFile(fileId).getStoragePath());
         } catch (IOException e) {
             throw new IllegalStateException("Không thể đọc file", e);
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<URI> remoteUrl(UUID fileId) {
+        return storage.presignedUrl(findFile(fileId).getStoragePath());
     }
 
     @Override
@@ -163,9 +113,7 @@ public class FileServiceImpl implements FileService {
 
     private FileEntity findFile(UUID fileId) {
         return fileRepository.findById(fileId)
-                .orElseThrow(() ->
-                        new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)
-                );
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
     private FileResponse toResponse(FileEntity entity) {
@@ -179,7 +127,7 @@ public class FileServiceImpl implements FileService {
                 .build();
     }
 
-    private String getExtensionFromContentType(String contentType) {
+    private static String extensionOf(String contentType) {
         return switch (contentType) {
             case "image/jpeg" -> ".jpg";
             case "image/png" -> ".png";
@@ -187,9 +135,8 @@ public class FileServiceImpl implements FileService {
             case "image/gif" -> ".gif";
             case "video/mp4" -> ".mp4";
             case "video/webm" -> ".webm";
-            default -> throw new IllegalArgumentException(
-                    "Định dạng file không được hỗ trợ"
-            );
+            case "video/quicktime" -> ".mov";
+            default -> throw new IllegalArgumentException("Định dạng file không được hỗ trợ");
         };
     }
 }

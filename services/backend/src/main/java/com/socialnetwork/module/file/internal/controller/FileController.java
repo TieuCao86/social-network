@@ -9,6 +9,7 @@ import com.socialnetwork.module.file.internal.service.FileService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -46,6 +47,14 @@ public class FileController {
 
     @GetMapping("/{fileId}")
     public ResponseEntity<Resource> getFile(@PathVariable UUID fileId, WebRequest request) {
+        // File trên Supabase: chuyển hướng trình duyệt tải thẳng từ đó (hỗ trợ tua video, đỡ tải cho Render)
+        var remote = fileService.remoteUrl(fileId);
+        if (remote.isPresent()) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(remote.get())
+                    .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300")
+                    .build();
+        }
         // File không bao giờ đổi nội dung theo id → dùng id làm ETag
         String etag = "\"" + fileId + "\"";
         if (request.checkNotModified(etag)) {
