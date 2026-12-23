@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://TEN-BACKEND.onrender.com/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://connecthub-api-n12s.onrender.com/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
