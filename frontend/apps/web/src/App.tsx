@@ -10,6 +10,7 @@ import { FriendsPage } from "./pages/FriendsPage";
 import { useLocation } from "react-router-dom";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { RealtimeBridge } from "./components/notification/RealtimeBridge";
+import { RegisterPage } from "./pages/RegisterPage";
 
 function RealtimeGate() {
   const { pathname } = useLocation();
@@ -38,6 +39,8 @@ function App() {
         <Route path="*" element={<Navigate to="/home" replace />} />
 
         <Route path="/notifications" element={<NotificationsPage />} />
+
+        <Route path="/register" element={<RegisterPage />} />
       </Routes>
     </BrowserRouter>
   );

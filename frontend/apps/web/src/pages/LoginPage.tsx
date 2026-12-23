@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
@@ -157,12 +157,12 @@ export function LoginPage() {
             {/* Create account */}
             <p className="text-center text-xs sm:text-sm text-slate-500 mt-6">
               Don't have an account?{" "}
-              <a
-                href="/register"
+              <Link
+                to="/register"
                 className="text-[#0284C7] font-semibold hover:underline"
               >
                 Sign Up
-              </a>
+              </Link>
             </p>
           </div>
         </div>
