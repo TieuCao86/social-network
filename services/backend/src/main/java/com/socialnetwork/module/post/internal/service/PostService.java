@@ -20,4 +20,6 @@ public interface PostService {
     PostResponse updatePost(UUID postId, UUID currentUserId, PostUpdateRequest request);
 
     void deletePost(UUID postId, UUID currentUserId);
+
+    CursorPage<PostResponse> getDiscover(UUID currentUserId, String cursor, int size);
 }

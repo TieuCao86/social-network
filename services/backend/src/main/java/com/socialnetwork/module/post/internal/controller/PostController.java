@@ -150,6 +150,26 @@ public class PostController {
         return ApiResponse.success("Xóa bài viết thành công", null);
     }
 
+    @Operation(
+            summary = "Bài viết gợi ý (phân trang cursor)",
+            description = "Bài công khai đang được quan tâm của người ngoài bạn bè/người đang theo dõi. "
+                    + "Dùng khi bảng tin trống hoặc đã hết. Trang đầu bỏ trống cursor."
+    )
+    @GetMapping("/discover")
+    @ResponseStatus(HttpStatus.OK)
+    public ApiResponse<CursorPage<PostResponse>> getDiscover(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        UUID me = requireUserId(userDetails);
+
+        return ApiResponse.success(
+                "Lấy bài viết gợi ý thành công",
+                postService.getDiscover(me, cursor, size)
+        );
+    }
+
     // ============================================================
     // HELPERS
     // ============================================================

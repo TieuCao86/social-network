@@ -30,9 +30,12 @@ import com.socialnetwork.module.user.api.UserQueryApi;
 import com.socialnetwork.module.user.api.UserSummary;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -47,6 +50,9 @@ public class PostServiceImpl implements PostService {
     private static final UUID NIL = new UUID(0L, 0L);
     private static final Set<PostVisibility> FRIEND_LEVELS =
             EnumSet.of(PostVisibility.PUBLIC, PostVisibility.FRIENDS);
+
+    /** Gợi ý ưu tiên bài trong khoảng này; hết thì lấy bài cũ hơn */
+    private static final Duration DISCOVER_WINDOW = Duration.ofDays(30);
 
     private final PostRepository postRepository;
     private final PostMediaRepository postMediaRepository;
@@ -150,6 +156,74 @@ public class PostServiceImpl implements PostService {
         );
 
         return toCursorPage(rows, limit, me);
+    }
+
+    /**
+     * Bài gợi ý nối sau bảng tin: công khai, của người ngoài mạng lưới
+     * (không phải mình, bạn bè, người đang theo dõi, người bị chặn 2 chiều).
+     * Ưu tiên bài 30 ngày gần nhất; hết thì sang bài cũ hơn.
+     */
+    @Override
+    public CursorPage<PostResponse> getDiscover(UUID me, String cursor, int size) {
+        int limit = clampSize(size);
+        DiscoverCursor pos = DiscoverCursor.decode(cursor);
+
+        Set<UUID> excluded = new HashSet<>(graphQueryApi.findBlockedUserIds(me));
+        excluded.add(me);
+        excluded.addAll(graphQueryApi.findFriendIds(me));
+        excluded.addAll(graphQueryApi.findFollowingIds(me));
+
+        Instant now = Instant.now();
+        Instant boundary = now.minus(DISCOVER_WINDOW);
+
+        Slice<Post> slice = findDiscover(pos, excluded, boundary, now, limit);
+
+        // Không có bài mới nào → chuyển luôn sang bài cũ hơn trong cùng lần gọi
+        if (pos.recent() && pos.page() == 0 && !slice.hasContent()) {
+            pos = new DiscoverCursor(false, 0);
+            slice = findDiscover(pos, excluded, boundary, now, limit);
+        }
+
+        String next;
+        if (slice.hasNext()) {
+            next = new DiscoverCursor(pos.recent(), pos.page() + 1).encode();
+        } else if (pos.recent()) {
+            next = new DiscoverCursor(false, 0).encode();     // hết bài mới → sang bài cũ
+        } else {
+            next = null;
+        }
+
+        return new CursorPage<>(buildResponses(slice.getContent(), me), next, next != null);
+    }
+
+    private Slice<Post> findDiscover(DiscoverCursor pos, Set<UUID> excluded,
+                                     Instant boundary, Instant now, int limit) {
+        Instant from = pos.recent() ? boundary : Instant.EPOCH;
+        Instant to = pos.recent() ? now.plus(Duration.ofDays(1)) : boundary;
+        return postRepository.findDiscoverPage(
+                PostStatus.ACTIVE, PostVisibility.PUBLIC, excluded,
+                from, to, PageRequest.of(pos.page(), limit));
+    }
+
+    /** Cursor mục gợi ý: "r:2" = trang 2 của bài trong 30 ngày, "o:0" = trang 0 của bài cũ hơn. */
+    private record DiscoverCursor(boolean recent, int page) {
+
+        static DiscoverCursor decode(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return new DiscoverCursor(true, 0);
+            }
+            try {
+                String[] parts = raw.split(":", 2);
+                int page = Math.min(Math.max(0, Integer.parseInt(parts[1])), 1000);
+                return new DiscoverCursor(!"o".equals(parts[0]), page);
+            } catch (RuntimeException e) {
+                return new DiscoverCursor(true, 0);           // cursor lạ → bắt đầu lại
+            }
+        }
+
+        String encode() {
+            return (recent ? "r:" : "o:") + page;
+        }
     }
 
     @Override

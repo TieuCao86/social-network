@@ -40,6 +40,8 @@ export const queryKeys = {
       [...queryKeys.posts.all, "user", userId] as const,
 
     feed: () => [...queryKeys.posts.all, "feed"] as const,
+
+    discover: () => [...queryKeys.posts.all, "discover"] as const,
   },
 
   comments: {

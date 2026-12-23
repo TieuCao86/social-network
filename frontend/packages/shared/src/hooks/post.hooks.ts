@@ -52,6 +52,21 @@ export const createPostHooks = (client: ApiClient) => {
       getNextPageParam: (last) => (last.hasNext ? last.nextCursor : undefined),
     });
 
+  /**
+   * Bài gợi ý (đang được quan tâm) để nối sau bảng tin.
+   * enabled=false: chưa gọi API (VD bảng tin còn bài thì chưa cần).
+   */
+  const useDiscover = (enabled: boolean, size = 10) =>
+    useInfiniteQuery({
+      queryKey: queryKeys.posts.discover(),
+      queryFn: ({ pageParam }) =>
+        unwrap(postService.getDiscover(pageParam, size)),
+      initialPageParam: null as string | null,
+      getNextPageParam: (last) => (last.hasNext ? last.nextCursor : undefined),
+      enabled,
+      staleTime: 60_000,
+    });
+
   /** Bài của 1 người dùng, phân trang cursor */
   const useUserPosts = (authorId: string, size = 10) =>
     useInfiniteQuery({
@@ -98,8 +113,13 @@ export const createPostHooks = (client: ApiClient) => {
     const qc = useQueryClient();
 
     return useMutation({
-      mutationFn: ({ postId, body }: { postId: string; body: PostUpdateRequest }) =>
-        unwrap(postService.updatePost(postId, body)),
+      mutationFn: ({
+        postId,
+        body,
+      }: {
+        postId: string;
+        body: PostUpdateRequest;
+      }) => unwrap(postService.updatePost(postId, body)),
 
       // Thay bài ở mọi nơi đang cache (feed, trang cá nhân, chi tiết)
       onSuccess: (updated) => patchPost(qc, updated.postId, () => updated),
@@ -121,7 +141,8 @@ export const createPostHooks = (client: ApiClient) => {
 
       onError: (_e, _id, ctx) => restore(qc, ctx?.snap),
 
-      onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.profiles.all }),
+      onSettled: () =>
+        qc.invalidateQueries({ queryKey: queryKeys.profiles.all }),
     });
   };
 
@@ -130,8 +151,13 @@ export const createPostHooks = (client: ApiClient) => {
     const qc = useQueryClient();
 
     return useMutation({
-      mutationFn: ({ postId, payload }: { postId: string; payload: ReactionRequest }) =>
-        postService.reactToPost(postId, payload),
+      mutationFn: ({
+        postId,
+        payload,
+      }: {
+        postId: string;
+        payload: ReactionRequest;
+      }) => postService.reactToPost(postId, payload),
 
       onMutate: async ({ postId, payload }) => {
         await qc.cancelQueries({ queryKey: queryKeys.posts.all });
@@ -165,7 +191,9 @@ export const createPostHooks = (client: ApiClient) => {
     const [uploading, setUploading] = useState(false);
     const abortRef = useRef<AbortController | null>(null);
 
-    const upload = async (drafts: MediaDraft[]): Promise<PostMediaRequest[]> => {
+    const upload = async (
+      drafts: MediaDraft[],
+    ): Promise<PostMediaRequest[]> => {
       const controller = new AbortController();
       abortRef.current = controller;
       setUploading(true);
@@ -212,5 +240,6 @@ export const createPostHooks = (client: ApiClient) => {
     useDeletePost,
     useReactToPost,
     useUploadMedia,
+    useDiscover
   };
 };

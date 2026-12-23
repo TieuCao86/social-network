@@ -7,7 +7,7 @@ import type {
   ReactionResponse,
   ReactionUserResponse,
   ReactionType,
-  PostUpdateRequest
+  PostUpdateRequest,
 } from "../types/post";
 
 export const createPostService = (client: ApiClient) => ({
@@ -18,6 +18,12 @@ export const createPostService = (client: ApiClient) => ({
   // GET /api/posts/feed
   getFeed: (cursor?: string | null, size = 10) =>
     client.get<CursorPage<PostResponse>>("/api/posts/feed", {
+      params: { cursor: cursor ?? undefined, size },
+    }),
+
+  // GET /api/posts/discover: bài công khai đang được quan tâm, ngoài bạn bè/người đang theo dõi
+  getDiscover: (cursor?: string | null, size = 10) =>
+    client.get<CursorPage<PostResponse>>("/api/posts/discover", {
       params: { cursor: cursor ?? undefined, size },
     }),
 

@@ -6,6 +6,7 @@ import com.socialnetwork.module.post.internal.entity.enums.PostVisibility;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -153,5 +154,27 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             @Param("cTime") Instant cTime,
             @Param("cId") UUID cId,
             Pageable limit
+    );
+
+    /**
+     * Bài gợi ý: công khai, ngoài mạng lưới của người xem, trong khoảng [from, to).
+     * Xếp theo độ quan tâm (bình luận nặng gấp đôi cảm xúc), rồi mới nhất trước.
+     */
+    @Query("""
+    SELECT p FROM Post p
+    WHERE p.status = :status
+      AND p.visibility = :publicLevel
+      AND p.authorId NOT IN :excludedIds
+      AND p.createdAt >= :from
+      AND p.createdAt < :to
+    ORDER BY (p.reactionCount + 2 * p.commentCount) DESC, p.createdAt DESC, p.id DESC
+    """)
+    Slice<Post> findDiscoverPage(
+            @Param("status") PostStatus status,
+            @Param("publicLevel") PostVisibility publicLevel,
+            @Param("excludedIds") Collection<UUID> excludedIds,
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            Pageable pageable
     );
 }
