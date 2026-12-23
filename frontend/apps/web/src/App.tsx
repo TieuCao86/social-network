@@ -11,10 +11,16 @@ import { useLocation } from "react-router-dom";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { RealtimeBridge } from "./components/notification/RealtimeBridge";
 import { RegisterPage } from "./pages/RegisterPage";
+import { WatchPage } from "./pages/WatchPage";
+import { MarketplacePage } from "./pages/MarketplacePage";
+import { GroupsPage } from "./pages/GroupsPage";
+import { GamesPage } from "./pages/GamesPage";
 
 function RealtimeGate() {
   const { pathname } = useLocation();
-  return pathname === "/login" || pathname === "/register" ? null : <RealtimeBridge />;
+  return pathname === "/login" || pathname === "/register" ? null : (
+    <RealtimeBridge />
+  );
 }
 
 function App() {
@@ -41,6 +47,13 @@ function App() {
         <Route path="/notifications" element={<NotificationsPage />} />
 
         <Route path="/register" element={<RegisterPage />} />
+
+        <Route path="/watch" element={<WatchPage />} />
+        <Route path="/marketplace" element={<MarketplacePage />} />
+        <Route path="/groups" element={<GroupsPage />} />
+        <Route path="/games" element={<GamesPage />} />
+
+        <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>
     </BrowserRouter>
   );

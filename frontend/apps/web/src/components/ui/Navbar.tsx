@@ -55,15 +55,15 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
   const tabs = [
     { key: "home", label: "Trang chủ", icon: Home, path: "/home" },
     { key: "friends", label: "Bạn bè", icon: UserPlus, path: "/friends" },
-    { key: "watch", label: "Phim", icon: Video },
-    { key: "shop", label: "Mua sắm", icon: ShoppingBag },
-    { key: "groups", label: "Nhóm", icon: Users },
-    { key: "games", label: "Trò chơi", icon: Gamepad2 },
+    { key: "watch", label: "Phim", icon: Video, path: "/watch" },
+    { key: "shop", label: "Chợ", icon: ShoppingBag, path: "/marketplace" },
+    { key: "groups", label: "Nhóm", icon: Users, path: "/groups" },
+    { key: "games", label: "Trò chơi", icon: Gamepad2, path: "/games" },
   ];
 
-  const currentTab = location.pathname.startsWith("/friends")
-    ? "friends"
-    : activeTab;
+  const currentTab =
+    tabs.find((t) => t.key !== "home" && location.pathname.startsWith(t.path))
+      ?.key ?? (location.pathname === "/home" ? "home" : activeTab);
 
   const go = (path: string) => {
     setUserMenuOpen(false);
@@ -164,12 +164,9 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
               key={tab.key}
               title={tab.label}
               aria-label={tab.label}
+              aria-current={isActive ? "page" : undefined}
               onClick={() =>
-                tab.key === "home"
-                  ? handleGoHome()
-                  : tab.path
-                    ? navigate(tab.path)
-                    : setActiveTab(tab.key)
+                tab.key === "home" ? handleGoHome() : navigate(tab.path)
               }
               className={`relative w-[110px] flex items-center justify-center transition ${
                 isActive
