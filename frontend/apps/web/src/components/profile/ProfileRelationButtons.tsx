@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getErrorMessage } from "@social/shared";
+import { useNavigate } from "react-router-dom";
 
 import { relationship } from "../../api/client";
 import { toast } from "../ui/toast";
@@ -94,6 +95,7 @@ export function ProfileRelationButtons({
   userId: string;
   name: string;
 }) {
+  const navigate = useNavigate();
   const { data: r, isLoading } = relationship.useRelationship(userId);
   const a = relationship.useRelationshipActions();
   const busy = Object.values(a).some((m) => m.isPending);
@@ -249,7 +251,10 @@ export function ProfileRelationButtons({
           </button>
         )}
 
-        <button className={GRAY} onClick={() => toast.soon("Nhắn tin")}>
+        <button
+          className={GRAY}
+          onClick={() => navigate(`/messages?to=${userId}`)}
+        >
           <MessageCircle className="h-4 w-4" />
           Nhắn tin
         </button>
