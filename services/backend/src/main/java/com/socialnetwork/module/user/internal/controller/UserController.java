@@ -92,7 +92,7 @@ public class UserController {
     @ResponseStatus(HttpStatus.OK)
     public ApiResponse<UserResponse> updateProfile(
             @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestBody UserProfileUpdateRequest request
+            @Valid @RequestBody UserProfileUpdateRequest request
     ) {
         if (userDetails == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
@@ -185,7 +185,7 @@ public class UserController {
     @ResponseStatus(HttpStatus.OK)
     public ApiResponse<UserSettingResponse> updateMySettings(
             @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestBody UserSettingUpdateRequest request
+            @Valid @RequestBody UserSettingUpdateRequest request
     ) {
         if (userDetails == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);

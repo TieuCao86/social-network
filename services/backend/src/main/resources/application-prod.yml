@@ -76,3 +76,12 @@ app:
       bucket: ${S3_BUCKET:}
       access-key: ${S3_ACCESS_KEY:}
       secret-key: ${S3_SECRET_KEY:}
+sentry:
+  dsn: ${SENTRY_DSN:}                  # để trống = tắt Sentry
+  environment: production
+  send-default-pii: false              # không gửi IP, cookie, header của người dùng
+  traces-sample-rate: 0.0              # chỉ bắt lỗi, không đo hiệu năng (tiết kiệm quota)
+  ignored-exceptions-for-type:         # lỗi nghiệp vụ 4xx là bình thường, không cần báo
+    - com.socialnetwork.common.exception.BusinessException
+    - org.springframework.web.bind.MethodArgumentNotValidException
+    - org.springframework.security.access.AccessDeniedException
