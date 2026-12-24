@@ -11,6 +11,7 @@ import {
 import { relationship } from "../api/client";
 import { Navbar } from "../components/ui/Navbar";
 import { UserCardItem, btnPrimary, btnSecondary } from "../components/friends/UserCardItem";
+import { toast } from "../components/ui/toast";
 
 type Tab = "all" | "requests" | "sent" | "suggestions" | "followers" | "following";
 type Acts = ReturnType<typeof relationship.useRelationshipActions>;
@@ -42,7 +43,7 @@ const EMPTY: Record<Tab, string> = {
 };
 
 const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
-const onError = { onError: (e: unknown) => alert(getErrorMessage(e)) };
+const onError = { onError: (e: unknown) => toast.error(getErrorMessage(e)) };
 const isTab = (v?: string): v is Tab => TABS.some((t) => t.key === v);
 const hrefOf = (t: Tab) => (t === "all" ? "/friends" : `/friends/${t}`);
 

@@ -21,13 +21,14 @@ import { auth, profile } from "../../api/client";
 import { Avatar } from "./Avatar";
 import logoImg from "../../assets/logo.png";
 import { NotificationBell } from "../notification/NotificationBell";
+import { toast } from "./toast";
 
 interface NavbarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
 }
 
-const soon = (name: string) => () => alert(`${name}: tính năng sắp có.`);
+const soon = (name: string) => () => toast.soon(name);
 
 export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
   const navigate = useNavigate();

@@ -2,6 +2,7 @@ import { getErrorMessage } from "@social/shared";
 
 import { relationship } from "../../api/client";
 import { Avatar } from "../ui/Avatar";
+import { toast } from "../ui/toast";
 
 export function BlockedList() {
   const q = relationship.useRelationList("blocked");
@@ -39,7 +40,7 @@ export function BlockedList() {
                   disabled={unblock.isPending && unblock.variables === u.userId}
                   onClick={() => {
                     if (confirm(`Bỏ chặn ${name}?`)) {
-                      unblock.mutate(u.userId, { onError: (e: unknown) => alert(getErrorMessage(e)) });
+                      unblock.mutate(u.userId, { onError: (e: unknown) => toast.error(getErrorMessage(e)) });
                     }
                   }}
                   className="rounded-md bg-gray-200 px-3 py-1.5 text-sm font-semibold hover:bg-gray-300 disabled:opacity-50"

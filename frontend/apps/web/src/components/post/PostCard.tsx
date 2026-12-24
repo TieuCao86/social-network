@@ -17,6 +17,7 @@ import { API_URL, auth, post as postHooks } from "../../api/client";
 import { CommentSection } from "../comment/CommentSection";
 import { CreatePost } from "./CreatePost";
 import { Avatar } from "../ui/Avatar";
+import { toast } from "../ui/toast";
 
 const REACTIONS = [
   { type: ReactionType.LIKE, emoji: "👍", label: "Thích", color: "text-teal-600" },
@@ -131,13 +132,13 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
   const handleDelete = () => {
     setMenuOpen(false);
     if (!window.confirm("Xóa bài viết này? Không thể hoàn tác.")) return;
-    remove.mutate(post.postId, { onError: (e) => alert(getErrorMessage(e)) });
+    remove.mutate(post.postId, { onError: (e) => toast.error(getErrorMessage(e)) });
   };
 
   const copyLink = async () => {
     setMenuOpen(false);
     await navigator.clipboard.writeText(`${window.location.origin}/posts/${post.postId}`);
-    alert("Đã sao chép liên kết");
+    toast.success("Đã sao chép liên kết")
   };
 
   const longText = (post.content?.length ?? 0) > 400 && !expanded;

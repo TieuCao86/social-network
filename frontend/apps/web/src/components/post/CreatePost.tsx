@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Globe, Image as ImageIcon, Loader2, Lock, Users, Video, X } from "lucide-react";
+import {
+  Globe,
+  Image as ImageIcon,
+  Loader2,
+  Lock,
+  Users,
+  Video,
+  X,
+} from "lucide-react";
 import {
   getErrorMessage,
   toAbsoluteUrl,
@@ -9,14 +17,20 @@ import {
 } from "@social/shared";
 
 import { API_URL, post as postHooks, profile } from "../../api/client";
-import { Avatar } from "../ui/Avatar";   
+import { Avatar } from "../ui/Avatar";
+import { compressImage } from "../../utils/compressImage";
 
 const MAX_FILES = 10;
 const MAX_IMAGE_MB = 10;
 const MAX_VIDEO_MB = 50;
-const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime";
+const ACCEPT =
+  "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime";
 
-const VISIBILITY: { value: PostVisibility; label: string; Icon: typeof Globe }[] = [
+const VISIBILITY: {
+  value: PostVisibility;
+  label: string;
+  Icon: typeof Globe;
+}[] = [
   { value: "PUBLIC", label: "Công khai", Icon: Globe },
   { value: "FRIENDS", label: "Bạn bè", Icon: Users },
   { value: "PRIVATE", label: "Chỉ mình tôi", Icon: Lock },
@@ -38,8 +52,11 @@ export function CreatePost({ editing, onDone }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [content, setContent] = useState(editing?.content ?? "");
-  const [visibility, setVisibility] = useState<PostVisibility>(editing?.visibility ?? "PUBLIC");
+  const [visibility, setVisibility] = useState<PostVisibility>(
+    editing?.visibility ?? "PUBLIC",
+  );
   const [error, setError] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false); // đang nén ảnh vừa chọn
   const [drafts, setDrafts] = useState<Draft[]>(() =>
     (editing?.mediaList ?? []).map((m) => ({
       key: m.mediaId,
@@ -53,13 +70,20 @@ export function CreatePost({ editing, onDone }: Props) {
   // Dọn object URL khi đóng form
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
-  useEffect(() => () => draftsRef.current.forEach((d) => d.local && URL.revokeObjectURL(d.preview)), []);
+  useEffect(
+    () => () =>
+      draftsRef.current.forEach(
+        (d) => d.local && URL.revokeObjectURL(d.preview),
+      ),
+    [],
+  );
 
-  const busy = media.uploading || create.isPending || update.isPending;
+  const busy =
+    preparing || media.uploading || create.isPending || update.isPending;
   const canSubmit = (content.trim().length > 0 || drafts.length > 0) && !busy;
   const displayName = me?.fullName || me?.username || "bạn";
 
-  const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
     setError(null);
@@ -67,21 +91,28 @@ export function CreatePost({ editing, onDone }: Props) {
     const room = MAX_FILES - drafts.length;
     if (files.length > room) setError(`Tối đa ${MAX_FILES} ảnh/video mỗi bài.`);
 
+    setPreparing(true);
     const next: Draft[] = [];
-    for (const f of files.slice(0, room)) {
-      const isVideo = f.type.startsWith("video/");
-      const limitMb = isVideo ? MAX_VIDEO_MB : MAX_IMAGE_MB;
-      if (f.size > limitMb * 1024 * 1024) {
-        setError(`"${f.name}" vượt quá ${limitMb}MB.`);
-        continue;
+    try {
+      for (const raw of files.slice(0, room)) {
+        const isVideo = raw.type.startsWith("video/");
+        // Ảnh: thu nhỏ còn cạnh dài 1920px trước khi kiểm tra dung lượng (ảnh điện thoại 12MB thường còn < 1MB)
+        const f = isVideo ? raw : await compressImage(raw);
+        const limitMb = isVideo ? MAX_VIDEO_MB : MAX_IMAGE_MB;
+        if (f.size > limitMb * 1024 * 1024) {
+          setError(`"${raw.name}" vượt quá ${limitMb}MB.`);
+          continue;
+        }
+        next.push({
+          key: `${f.name}-${f.lastModified}-${Math.random().toString(36).slice(2)}`,
+          kind: isVideo ? "VIDEO" : "IMAGE",
+          file: f,
+          preview: URL.createObjectURL(f),
+          local: true,
+        });
       }
-      next.push({
-        key: `${f.name}-${f.lastModified}-${Math.random().toString(36).slice(2)}`,
-        kind: isVideo ? "VIDEO" : "IMAGE",
-        file: f,
-        preview: URL.createObjectURL(f),
-        local: true,
-      });
+    } finally {
+      setPreparing(false);
     }
     setDrafts((d) => [...d, ...next]);
   };
@@ -97,7 +128,11 @@ export function CreatePost({ editing, onDone }: Props) {
     setError(null);
     try {
       const mediaList = await media.upload(drafts);
-      const body = { content: content.trim() || undefined, visibility, mediaList };
+      const body = {
+        content: content.trim() || undefined,
+        visibility,
+        mediaList,
+      };
 
       if (editing) {
         await update.mutateAsync({ postId: editing.postId, body });
@@ -115,12 +150,15 @@ export function CreatePost({ editing, onDone }: Props) {
     }
   };
 
-
   return (
     <div className="bg-white rounded-xl shadow-sm shadow-[0_1px_2px_rgba(0,0,0,0.2)] p-4 space-y-3">
       {/* Người đăng + chế độ hiển thị */}
       <div className="flex items-center gap-3">
-        <Avatar path={me?.avatarUrl} name={me?.fullName || me?.username} size={40} />
+        <Avatar
+          path={me?.avatarUrl}
+          name={me?.fullName || me?.username}
+          size={40}
+        />
         <div className="flex-1">
           <p className="font-semibold text-sm text-gray-900">{displayName}</p>
           <select
@@ -130,7 +168,9 @@ export function CreatePost({ editing, onDone }: Props) {
             className="mt-0.5 text-xs bg-gray-100 rounded-md px-2 py-0.5 font-medium text-gray-700 focus:outline-none"
           >
             {VISIBILITY.map((v) => (
-              <option key={v.value} value={v.value}>{v.label}</option>
+              <option key={v.value} value={v.value}>
+                {v.label}
+              </option>
             ))}
           </select>
         </div>
@@ -152,13 +192,26 @@ export function CreatePost({ editing, onDone }: Props) {
         <div className="grid grid-cols-3 gap-2">
           {drafts.map((d) => {
             const pct = media.progress[d.key];
-            const uploadingThis = media.uploading && d.local && (pct ?? 0) < 100;
+            const uploadingThis =
+              media.uploading && d.local && (pct ?? 0) < 100;
             return (
-              <div key={d.key} className="relative aspect-square rounded-lg overflow-hidden bg-black">
+              <div
+                key={d.key}
+                className="relative aspect-square rounded-lg overflow-hidden bg-black"
+              >
                 {d.kind === "VIDEO" ? (
-                  <video src={d.preview} className="w-full h-full object-cover" muted preload="metadata" />
+                  <video
+                    src={d.preview}
+                    className="w-full h-full object-cover"
+                    muted
+                    preload="metadata"
+                  />
                 ) : (
-                  <img src={d.preview} alt="" className="w-full h-full object-cover" />
+                  <img
+                    src={d.preview}
+                    alt=""
+                    className="w-full h-full object-cover"
+                  />
                 )}
 
                 {d.kind === "VIDEO" && (
@@ -200,18 +253,35 @@ export function CreatePost({ editing, onDone }: Props) {
         >
           <ImageIcon className="w-5 h-5 text-green-500" />
           Ảnh/video
-          <span className="text-xs font-normal text-gray-400">({drafts.length}/{MAX_FILES})</span>
+          <span className="text-xs font-normal text-gray-400">
+            ({drafts.length}/{MAX_FILES})
+          </span>
         </button>
-        <input ref={inputRef} type="file" accept={ACCEPT} multiple hidden onChange={onPick} />
+        <input
+          ref={inputRef}
+          type="file"
+          accept={ACCEPT}
+          multiple
+          hidden
+          onChange={onPick}
+        />
 
         <div className="flex gap-2">
           {media.uploading && (
-            <button type="button" onClick={media.cancel} className="px-3 py-2 rounded-lg text-sm hover:bg-gray-100">
+            <button
+              type="button"
+              onClick={media.cancel}
+              className="px-3 py-2 rounded-lg text-sm hover:bg-gray-100"
+            >
               Hủy tải
             </button>
           )}
           {editing && !busy && (
-            <button type="button" onClick={onDone} className="px-3 py-2 rounded-lg text-sm hover:bg-gray-100">
+            <button
+              type="button"
+              onClick={onDone}
+              className="px-3 py-2 rounded-lg text-sm hover:bg-gray-100"
+            >
               Hủy
             </button>
           )}

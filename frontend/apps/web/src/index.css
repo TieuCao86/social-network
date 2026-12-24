@@ -12,3 +12,14 @@ body,
   padding: 0;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
 }
+/* Toast trượt nhẹ lên khi xuất hiện (tắt khi người dùng bật giảm chuyển động) */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Thanh tải trang chạy qua lại */
+@keyframes page-load {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}

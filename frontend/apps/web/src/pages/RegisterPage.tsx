@@ -15,6 +15,7 @@ import { GradientButton } from "../components/ui/GradientButton";
 import logoImg_N from "../assets/logo_N.png";
 import logoImg_D from "../assets/logo_D.png";
 import communityImg from "../assets/community.png";
+import { toast } from "../components/ui/toast";
 
 const inputClass =
   "w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-200 text-sm sm:text-base focus:outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 placeholder:text-slate-400 text-slate-800 transition bg-white";
@@ -33,7 +34,12 @@ export function RegisterPage() {
     formState: { errors },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { username: "", emailOrPhone: "", password: "", confirmPassword: "" },
+    defaultValues: {
+      username: "",
+      emailOrPhone: "",
+      password: "",
+      confirmPassword: "",
+    },
   });
 
   const onSubmit = async (data: RegisterFormData) => {
@@ -49,11 +55,13 @@ export function RegisterPage() {
         fields.email ||
         fields.phone
       ) {
-        setError("emailOrPhone", { message: fields.email ?? fields.phone ?? err.message });
+        setError("emailOrPhone", {
+          message: fields.email ?? fields.phone ?? err.message,
+        });
       } else if (fields.password) {
         setError("password", { message: fields.password });
       } else {
-        alert(getErrorMessage(err) || "Đăng ký thất bại");
+        toast.error(getErrorMessage(err) || "Đăng ký thất bại");
       }
       return;
     }
@@ -66,7 +74,7 @@ export function RegisterPage() {
       });
       navigate("/home", { replace: true });
     } catch {
-      alert("Đăng ký thành công, vui lòng đăng nhập");
+      toast.success("Đã tạo tài khoản. Vui lòng đăng nhập.");
       navigate("/login", { replace: true });
     }
   };
@@ -110,7 +118,11 @@ export function RegisterPage() {
               Sign Up
             </h2>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            <form
+              onSubmit={handleSubmit(onSubmit)}
+              className="space-y-4"
+              noValidate
+            >
               {/* Username */}
               <div>
                 <div className="relative flex items-center">
@@ -124,7 +136,9 @@ export function RegisterPage() {
                   />
                 </div>
                 {errors.username && (
-                  <p className="text-xs text-rose-500 mt-1.5 ml-2">{errors.username.message}</p>
+                  <p className="text-xs text-rose-500 mt-1.5 ml-2">
+                    {errors.username.message}
+                  </p>
                 )}
               </div>
 
@@ -141,7 +155,9 @@ export function RegisterPage() {
                   />
                 </div>
                 {errors.emailOrPhone && (
-                  <p className="text-xs text-rose-500 mt-1.5 ml-2">{errors.emailOrPhone.message}</p>
+                  <p className="text-xs text-rose-500 mt-1.5 ml-2">
+                    {errors.emailOrPhone.message}
+                  </p>
                 )}
               </div>
 
@@ -161,11 +177,17 @@ export function RegisterPage() {
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-4 text-slate-400 hover:text-slate-600 focus:outline-none"
                   >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showPassword ? (
+                      <EyeOff className="w-5 h-5" />
+                    ) : (
+                      <Eye className="w-5 h-5" />
+                    )}
                   </button>
                 </div>
                 {errors.password && (
-                  <p className="text-xs text-rose-500 mt-1.5 ml-2">{errors.password.message}</p>
+                  <p className="text-xs text-rose-500 mt-1.5 ml-2">
+                    {errors.password.message}
+                  </p>
                 )}
               </div>
 
@@ -182,7 +204,9 @@ export function RegisterPage() {
                   />
                 </div>
                 {errors.confirmPassword && (
-                  <p className="text-xs text-rose-500 mt-1.5 ml-2">{errors.confirmPassword.message}</p>
+                  <p className="text-xs text-rose-500 mt-1.5 ml-2">
+                    {errors.confirmPassword.message}
+                  </p>
                 )}
               </div>
 
@@ -195,7 +219,10 @@ export function RegisterPage() {
 
             <p className="text-center text-xs sm:text-sm text-slate-500 mt-6">
               Already have an account?{" "}
-              <Link to="/login" className="text-[#0284C7] font-semibold hover:underline">
+              <Link
+                to="/login"
+                className="text-[#0284C7] font-semibold hover:underline"
+              >
                 Sign In
               </Link>
             </p>

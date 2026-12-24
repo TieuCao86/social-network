@@ -7,6 +7,7 @@ import {
 } from "@social/shared";
 import { profile } from "../../api/client";
 import { ChangeImageButton } from "./ChangeImageButton";
+import { toast } from "../ui/toast";
 
 export function EditProfileModal({ data, onClose }: { data: ProfileResponse; onClose: () => void }) {
   const update = profile.useUpdateProfile();
@@ -27,7 +28,7 @@ export function EditProfileModal({ data, onClose }: { data: ProfileResponse; onC
       await update.mutateAsync(toUpdateProfileRequest(values));
       onClose();
     } catch (err) {
-      alert(getErrorMessage(err));
+      toast.error(getErrorMessage(err))
     }
   };
 

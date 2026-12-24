@@ -1,19 +1,60 @@
+import { lazy, Suspense, type ComponentType } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 import { LoginPage } from "./pages/LoginPage";
-import { RegisterPage } from "./pages/RegisterPage";
 import { HomePage } from "./pages/HomePage";
-import { ProfilePage } from "./pages/ProfilePage";
-import { FriendsPage } from "./pages/FriendsPage";
-import { SearchPage } from "./pages/SearchPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { PostDetailPage } from "./pages/PostDetailPage";
-import { NotificationsPage } from "./pages/NotificationsPage";
-import { WatchPage } from "./pages/WatchPage";
-import { MarketplacePage } from "./pages/MarketplacePage";
-import { GroupsPage } from "./pages/GroupsPage";
-import { GamesPage } from "./pages/GamesPage";
 import { RealtimeBridge } from "./components/notification/RealtimeBridge";
+import { Toaster } from "./components/ui/toast";
+
+// ============================================================
+// Tải trang theo nhu cầu: Login + Home nằm sẵn trong file chính (trang mở đầu tiên),
+// các trang khác chỉ tải khi người dùng vào lần đầu.
+// ============================================================
+
+const RELOAD_FLAG = "chunk-reload";
+
+/**
+ * lazy() cho component export có tên. Sau mỗi lần deploy, file JS cũ bị xoá:
+ * nếu tab đang mở từ bản cũ tải trang mới bị lỗi thì tự tải lại 1 lần để lấy bản mới.
+ */
+function lazyPage<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  return lazy(async () => {
+    try {
+      const mod = await load();
+      sessionStorage.removeItem(RELOAD_FLAG);
+      return { default: mod[name] };
+    } catch (err) {
+      if (!sessionStorage.getItem(RELOAD_FLAG)) {
+        sessionStorage.setItem(RELOAD_FLAG, "1");
+        window.location.reload();
+        return new Promise<never>(() => {}); // chờ trang tải lại
+      }
+      throw err;
+    }
+  });
+}
+
+const RegisterPage = lazyPage(() => import("./pages/RegisterPage"), "RegisterPage");
+const ProfilePage = lazyPage(() => import("./pages/ProfilePage"), "ProfilePage");
+const FriendsPage = lazyPage(() => import("./pages/FriendsPage"), "FriendsPage");
+const PostDetailPage = lazyPage(() => import("./pages/PostDetailPage"), "PostDetailPage");
+const NotificationsPage = lazyPage(() => import("./pages/NotificationsPage"), "NotificationsPage");
+const SearchPage = lazyPage(() => import("./pages/SearchPage"), "SearchPage");
+const SettingsPage = lazyPage(() => import("./pages/SettingsPage"), "SettingsPage");
+const WatchPage = lazyPage(() => import("./pages/WatchPage"), "WatchPage");
+const MarketplacePage = lazyPage(() => import("./pages/MarketplacePage"), "MarketplacePage");
+const GroupsPage = lazyPage(() => import("./pages/GroupsPage"), "GroupsPage");
+const GamesPage = lazyPage(() => import("./pages/GamesPage"), "GamesPage");
+
+/** Hiện trong lúc tải file của trang: thanh mảnh trên cùng, không che nội dung */
+function PageLoading() {
+  return (
+    <div role="status" className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-teal-100">
+      <span className="sr-only">Đang tải trang</span>
+      <div className="h-full w-1/3 bg-teal-600 motion-safe:animate-[page-load_1s_ease-in-out_infinite]" />
+    </div>
+  );
+}
 
 /** Trang chưa đăng nhập không mở WebSocket */
 const PUBLIC_PATHS = ["/login", "/register"];
@@ -27,32 +68,35 @@ function App() {
   return (
     <BrowserRouter>
       <RealtimeGate />
+      <Toaster />
 
-      <Routes>
-        {/* Chưa đăng nhập */}
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
+      <Suspense fallback={<PageLoading />}>
+        <Routes>
+          {/* Chưa đăng nhập */}
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
 
-        {/* Mạng xã hội */}
-        <Route path="/home" element={<HomePage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/profile/:userId" element={<ProfilePage />} />
-        <Route path="/friends" element={<FriendsPage />} />
-        <Route path="/friends/:tab" element={<FriendsPage />} />
-        <Route path="/posts/:id" element={<PostDetailPage />} />
-        <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/search" element={<SearchPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
+          {/* Mạng xã hội */}
+          <Route path="/home" element={<HomePage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/profile/:userId" element={<ProfilePage />} />
+          <Route path="/friends" element={<FriendsPage />} />
+          <Route path="/friends/:tab" element={<FriendsPage />} />
+          <Route path="/posts/:id" element={<PostDetailPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/search" element={<SearchPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
 
-        {/* Khu vực khác (dữ liệu mẫu) */}
-        <Route path="/watch" element={<WatchPage />} />
-        <Route path="/marketplace" element={<MarketplacePage />} />
-        <Route path="/groups" element={<GroupsPage />} />
-        <Route path="/games" element={<GamesPage />} />
+          {/* Khu vực khác (dữ liệu mẫu) */}
+          <Route path="/watch" element={<WatchPage />} />
+          <Route path="/marketplace" element={<MarketplacePage />} />
+          <Route path="/groups" element={<GroupsPage />} />
+          <Route path="/games" element={<GamesPage />} />
 
-        {/* Đường dẫn lạ → trang chủ */}
-        <Route path="*" element={<Navigate to="/home" replace />} />
-      </Routes>
+          {/* Đường dẫn lạ → trang chủ */}
+          <Route path="*" element={<Navigate to="/home" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

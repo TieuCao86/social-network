@@ -11,6 +11,7 @@ import { GradientButton } from "../components/ui/GradientButton";
 import logoImg_N from "../assets/logo_N.png";
 import logoImg_D from "../assets/logo_D.png";
 import communityImg from "../assets/community.png";
+import { toast } from "../components/ui/toast";
 
 export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -35,11 +36,9 @@ export function LoginPage() {
     try {
       await login.mutateAsync(data);
 
-      alert("Đăng nhập thành công");
-
       navigate("/home", { replace: true });
     } catch (err: any) {
-      alert(err.message || "Đăng nhập thất bại");
+      toast.error(err.message || "Đăng nhập thất bại")
     }
   };
 

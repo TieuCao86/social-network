@@ -18,6 +18,8 @@ import { CreatePost } from "../components/post/CreatePost";
 import { PostCard } from "../components/post/PostCard";
 import { Avatar } from "../components/ui/Avatar";
 import { Navbar } from "../components/ui/Navbar";
+import { PostSkeleton } from "../components/post/PostSkeleton";
+import { toast } from "../components/ui/toast";
 
 const CARD = "bg-white rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.2)]";
 
@@ -82,7 +84,7 @@ function StoriesRow() {
     <div className="flex gap-2 overflow-x-auto">
       <button
         type="button"
-        onClick={() => alert("Tin: tính năng sắp có.")}
+        onClick={() => toast.soon("Tin")}
         className={`${CARD} w-[112px] h-[200px] shrink-0 overflow-hidden flex flex-col group`}
       >
         <div className="flex-1 w-full bg-teal-50 flex items-center justify-center overflow-hidden">
@@ -240,7 +242,7 @@ export function HomePage() {
                 <button
                   key={s.to}
                   type="button"
-                  onClick={() => alert(`${s.label}: tính năng sắp có.`)}
+                  onClick={() => toast.soon(s.label)}
                   className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-gray-200 transition font-medium text-left"
                 >
                   {s.icon}
@@ -270,11 +272,7 @@ export function HomePage() {
           <ComposerBar onOpen={() => setComposerOpen(true)} />
           <StoriesRow />
 
-          {isLoading && (
-            <div className={`${CARD} p-6 text-center text-sm text-gray-500`}>
-              Đang tải bảng tin...
-            </div>
-          )}
+          {isLoading && <PostSkeleton count={3} />}
           {isError && (
             <div className={`${CARD} p-6 text-center text-sm text-red-500`}>
               Không thể tải bảng tin.
@@ -322,13 +320,7 @@ export function HomePage() {
                 </div>
               </div>
 
-              {discover.isLoading && (
-                <div
-                  className={`${CARD} p-6 text-center text-sm text-gray-500`}
-                >
-                  Đang tải bài viết gợi ý...
-                </div>
-              )}
+              {discover.isLoading && <PostSkeleton count={2} />}
 
               {discover.isError && (
                 <div
@@ -359,7 +351,7 @@ export function HomePage() {
 
           <div ref={loadMoreRef} className="py-4 text-center text-sm">
             {(isFetchingNextPage || discover.isFetchingNextPage) && (
-              <p className="text-gray-500">Đang tải thêm bài viết...</p>
+              <PostSkeleton count={1} withImage={false} />
             )}
             {allDone && (posts.length > 0 || suggested.length > 0) && (
               <p className="text-gray-400">Bạn đã xem hết bài viết.</p>

@@ -13,11 +13,20 @@ import { profile, auth } from "../api/client";
 import { Navbar } from "../components/ui/Navbar";
 
 import { BlockedList } from "../components/settings/BlockedList";
+import { toast } from "../components/ui/toast";
 
 const PASSWORD_FIELDS = [
-  { name: "currentPassword", label: "Mật khẩu hiện tại", autoComplete: "current-password" },
+  {
+    name: "currentPassword",
+    label: "Mật khẩu hiện tại",
+    autoComplete: "current-password",
+  },
   { name: "newPassword", label: "Mật khẩu mới", autoComplete: "new-password" },
-  { name: "confirmPassword", label: "Nhập lại mật khẩu mới", autoComplete: "new-password" },
+  {
+    name: "confirmPassword",
+    label: "Nhập lại mật khẩu mới",
+    autoComplete: "new-password",
+  },
 ] as const;
 
 export function SettingsPage() {
@@ -35,14 +44,18 @@ export function SettingsPage() {
     formState: { errors },
   } = useForm<ChangePasswordFormData>({
     resolver: zodResolver(changePasswordSchema),
-    defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
+    defaultValues: {
+      currentPassword: "",
+      newPassword: "",
+      confirmPassword: "",
+    },
   });
 
   const onSubmit = async (values: ChangePasswordFormData) => {
     try {
       await changePassword.mutateAsync(values);
       reset();
-      alert("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.");
+      toast.success("Đã đổi mật khẩu. Vui lòng đăng nhập lại.");
 
       // Backend đã thu hồi mọi refresh token → gọi logout để xóa cookie, rồi về login
       await logout.mutateAsync(undefined).catch(() => {});
@@ -57,7 +70,7 @@ export function SettingsPage() {
       } else if (e?.code === "PASSWORD_002") {
         setError("confirmPassword", { message: e.message });
       } else {
-        alert(getErrorMessage(err));
+        toast.error(getErrorMessage(err));
       }
     }
   };
@@ -82,7 +95,9 @@ export function SettingsPage() {
                   className="mt-1 w-full rounded-md border px-3 py-2 focus:outline-none focus:ring-2 focus:ring-teal-500"
                 />
                 {errors[f.name] && (
-                  <span className="text-sm text-red-600">{errors[f.name]?.message}</span>
+                  <span className="text-sm text-red-600">
+                    {errors[f.name]?.message}
+                  </span>
                 )}
               </label>
             ))}
@@ -111,7 +126,9 @@ export function SettingsPage() {
             <input type="checkbox" disabled className="h-5 w-5" />
           </label>
 
-          <p className="mt-2 text-xs text-gray-400">Sắp có. Đang chờ API cài đặt phía backend.</p>
+          <p className="mt-2 text-xs text-gray-400">
+            Sắp có. Đang chờ API cài đặt phía backend.
+          </p>
         </section>
 
         <BlockedList />

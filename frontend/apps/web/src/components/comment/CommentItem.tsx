@@ -10,6 +10,7 @@ import {
 import { auth, comment as commentHooks } from "../../api/client";
 import { Avatar } from "../ui/Avatar";
 import { ReplyList } from "./ReplyList";
+import { toast } from "../ui/toast";
 
 interface CommentItemProps {
   comment: CommentResponse;
@@ -46,7 +47,7 @@ export function CommentItem({ comment, postId }: CommentItemProps) {
 
     createComment.mutate(
       { postId, payload: { content: value, parentId: rootId, mediaList: [] } },
-      { onError: (e) => alert(getErrorMessage(e)) },
+      { onError: (e) => toast.error(getErrorMessage(e)) },
     );
 
     // Cập nhật lạc quan → đóng ô nhập ngay, không chờ server
@@ -59,7 +60,7 @@ export function CommentItem({ comment, postId }: CommentItemProps) {
     if (!window.confirm("Xóa bình luận này?")) return;
     deleteComment.mutate(
       { commentId: comment.commentId, postId, parentId: comment.parentId },
-      { onError: (e) => alert(getErrorMessage(e)) },
+      { onError: (e) => toast.error(getErrorMessage(e)) },
     );
   };
 

@@ -16,6 +16,7 @@ import {
   Settings,
 } from "lucide-react";
 import { useInfiniteScroll } from "@social/shared";
+import { PostSkeleton } from "../components/post/PostSkeleton";
 
 import { auth, post, profile } from "../api/client";
 import { Avatar } from "../components/ui/Avatar";
@@ -324,7 +325,7 @@ export function ProfilePage() {
               </div>
 
               {postsLoading ? (
-                <div>Đang tải bài viết...</div>
+                <PostSkeleton count={2} />
               ) : posts.length === 0 ? (
                 <div className="text-gray-500">Chưa có bài viết nào.</div>
               ) : (
@@ -336,9 +337,7 @@ export function ProfilePage() {
                   <div ref={loadMoreRef} />
 
                   {isFetchingNextPage && (
-                    <div className="py-4 text-center">
-                      Đang tải thêm bài viết...
-                    </div>
+                    <PostSkeleton count={1} withImage={false} />
                   )}
                 </div>
               )}

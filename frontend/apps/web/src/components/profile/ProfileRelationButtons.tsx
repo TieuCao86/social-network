@@ -13,11 +13,12 @@ import {
 import { getErrorMessage } from "@social/shared";
 
 import { relationship } from "../../api/client";
+import { toast } from "../ui/toast";
 
 const BTN = "flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition disabled:opacity-50";
 const PRIMARY = `${BTN} bg-teal-600 text-white hover:bg-teal-700`;
 const GRAY = `${BTN} bg-gray-200 text-gray-800 hover:bg-gray-300`;
-const onError = { onError: (e: unknown) => alert(getErrorMessage(e)) };
+const onError = { onError: (e: unknown) => toast.error(getErrorMessage(e)) };
 
 type Item = { label: string; icon: LucideIcon; onClick: () => void; danger?: boolean };
 
@@ -187,7 +188,7 @@ export function ProfileRelationButtons({ userId, name }: { userId: string; name:
           </button>
         )}
 
-        <button className={GRAY} onClick={() => alert("Nhắn tin: tính năng sắp có.")}>
+        <button className={GRAY} onClick={() => toast.soon("Nhắn tin")}>
           <MessageCircle className="h-4 w-4" />
           Nhắn tin
         </button>
