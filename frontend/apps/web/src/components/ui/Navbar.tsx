@@ -5,7 +5,6 @@ import {
   ShoppingBag,
   Users,
   Gamepad2,
-  MessageSquare,
   Search,
   Settings,
   HelpCircle,
@@ -22,6 +21,7 @@ import { Avatar } from "./Avatar";
 import logoImg from "../../assets/logo.png";
 import { NotificationBell } from "../notification/NotificationBell";
 import { toast } from "./toast";
+import { MessengerButton } from "../chat/MessengerButton";
 
 interface NavbarProps {
   activeTab: string;
@@ -188,13 +188,7 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
       <div className="flex items-center space-x-2 md:space-x-3 justify-end">
         <NotificationBell />
 
-        <button
-          onClick={soon("Tin nhắn")}
-          className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center hover:bg-gray-300 transition"
-          aria-label="Tin nhắn"
-        >
-          <MessageSquare className="w-5 h-5 text-gray-800" />
-        </button>
+        <MessengerButton />
 
         <div className="relative" ref={menuRef}>
           <button

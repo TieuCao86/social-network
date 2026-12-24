@@ -1,5 +1,11 @@
 import { lazy, Suspense, type ComponentType } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from "react-router-dom";
 
 import { LoginPage } from "./pages/LoginPage";
 import { HomePage } from "./pages/HomePage";
@@ -17,7 +23,10 @@ const RELOAD_FLAG = "chunk-reload";
  * lazy() cho component export có tên. Sau mỗi lần deploy, file JS cũ bị xoá:
  * nếu tab đang mở từ bản cũ tải trang mới bị lỗi thì tự tải lại 1 lần để lấy bản mới.
  */
-function lazyPage<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+function lazyPage<K extends string>(
+  load: () => Promise<Record<K, ComponentType>>,
+  name: K,
+) {
   return lazy(async () => {
     try {
       const mod = await load();
@@ -34,22 +43,48 @@ function lazyPage<K extends string>(load: () => Promise<Record<K, ComponentType>
   });
 }
 
-const RegisterPage = lazyPage(() => import("./pages/RegisterPage"), "RegisterPage");
-const ProfilePage = lazyPage(() => import("./pages/ProfilePage"), "ProfilePage");
-const FriendsPage = lazyPage(() => import("./pages/FriendsPage"), "FriendsPage");
-const PostDetailPage = lazyPage(() => import("./pages/PostDetailPage"), "PostDetailPage");
-const NotificationsPage = lazyPage(() => import("./pages/NotificationsPage"), "NotificationsPage");
+const RegisterPage = lazyPage(
+  () => import("./pages/RegisterPage"),
+  "RegisterPage",
+);
+const ProfilePage = lazyPage(
+  () => import("./pages/ProfilePage"),
+  "ProfilePage",
+);
+const FriendsPage = lazyPage(
+  () => import("./pages/FriendsPage"),
+  "FriendsPage",
+);
+const PostDetailPage = lazyPage(
+  () => import("./pages/PostDetailPage"),
+  "PostDetailPage",
+);
+const NotificationsPage = lazyPage(
+  () => import("./pages/NotificationsPage"),
+  "NotificationsPage",
+);
 const SearchPage = lazyPage(() => import("./pages/SearchPage"), "SearchPage");
-const SettingsPage = lazyPage(() => import("./pages/SettingsPage"), "SettingsPage");
+const SettingsPage = lazyPage(
+  () => import("./pages/SettingsPage"),
+  "SettingsPage",
+);
 const WatchPage = lazyPage(() => import("./pages/WatchPage"), "WatchPage");
-const MarketplacePage = lazyPage(() => import("./pages/MarketplacePage"), "MarketplacePage");
+const MarketplacePage = lazyPage(
+  () => import("./pages/MarketplacePage"),
+  "MarketplacePage",
+);
 const GroupsPage = lazyPage(() => import("./pages/GroupsPage"), "GroupsPage");
 const GamesPage = lazyPage(() => import("./pages/GamesPage"), "GamesPage");
+const MessagesPage = lazyPage(() => import("./pages/MessagesPage"), "MessagesPage");
+const SavedPostsPage = lazyPage(() => import("./pages/SavedPostsPage"), "SavedPostsPage");
 
 /** Hiện trong lúc tải file của trang: thanh mảnh trên cùng, không che nội dung */
 function PageLoading() {
   return (
-    <div role="status" className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-teal-100">
+    <div
+      role="status"
+      className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-teal-100"
+    >
       <span className="sr-only">Đang tải trang</span>
       <div className="h-full w-1/3 bg-teal-600 motion-safe:animate-[page-load_1s_ease-in-out_infinite]" />
     </div>
@@ -92,6 +127,10 @@ function App() {
           <Route path="/marketplace" element={<MarketplacePage />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/games" element={<GamesPage />} />
+
+          <Route path="/messages" element={<MessagesPage />} />
+          <Route path="/messages/:conversationId" element={<MessagesPage />} />
+          <Route path="/saved" element={<SavedPostsPage />} />
 
           {/* Đường dẫn lạ → trang chủ */}
           <Route path="*" element={<Navigate to="/home" replace />} />

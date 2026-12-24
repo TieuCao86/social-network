@@ -10,6 +10,7 @@ import {
   WS_URL,
   getWsToken,
   notification,
+  chat,
 } from "../../api/client";
 import { NotificationItem } from "./NotificationItem";
 
@@ -21,6 +22,7 @@ const refreshSession = () => {
 export function RealtimeBridge() {
   const [toast, setToast] = useState<NotificationResponse | null>(null);
   const { data: unread = 0 } = notification.useUnreadCount();
+  chat.useChatRealtime();
 
   const onNotification = useCallback(
     (n: NotificationResponse) => setToast(n),
