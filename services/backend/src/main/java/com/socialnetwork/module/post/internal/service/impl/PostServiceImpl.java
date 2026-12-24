@@ -20,10 +20,7 @@ import com.socialnetwork.module.post.internal.entity.enums.PostStatus;
 import com.socialnetwork.module.post.internal.entity.enums.PostVisibility;
 import com.socialnetwork.module.post.internal.mapper.PostMapper;
 import com.socialnetwork.module.post.internal.policy.PostAccessPolicy;
-import com.socialnetwork.module.post.internal.repository.PostMediaRepository;
-import com.socialnetwork.module.post.internal.repository.PostReactionCountRepository;
-import com.socialnetwork.module.post.internal.repository.PostReactionRepository;
-import com.socialnetwork.module.post.internal.repository.PostRepository;
+import com.socialnetwork.module.post.internal.repository.*;
 import com.socialnetwork.module.post.internal.service.PostService;
 import com.socialnetwork.module.relationship.api.GraphQueryApi;
 import com.socialnetwork.module.user.api.UserQueryApi;
@@ -58,8 +55,9 @@ public class PostServiceImpl implements PostService {
     private final PostMediaRepository postMediaRepository;
     private final PostReactionRepository postReactionRepository;
     private final PostReactionCountRepository postReactionCountRepository;
-    private final FileQueryApi fileQueryApi;
+    private final SavedPostRepository savedPostRepository;
 
+    private final FileQueryApi fileQueryApi;
     private final GraphQueryApi graphQueryApi;
     private final UserQueryApi userQueryApi;
 
@@ -367,6 +365,11 @@ public class PostServiceImpl implements PostService {
         return new CursorPage<>(buildResponses(page, me), next, hasNext);
     }
 
+    @Override
+    public List<PostResponse> toResponses(List<Post> posts, UUID me) {
+        return buildResponses(posts, me);
+    }
+
     /** Ghép response theo lô (không N+1): media, tác giả, reaction của mình, top 3 cảm xúc. */
     private List<PostResponse> buildResponses(List<Post> posts, UUID me) {
         if (posts.isEmpty()) {
@@ -387,6 +390,10 @@ public class PostServiceImpl implements PostService {
                 : postReactionRepository.findByUserIdAndPostIdIn(me, postIds).stream()
                 .collect(Collectors.toMap(PostReaction::getPostId, PostReaction::getType));
 
+        Set<UUID> savedIds = me == null
+                ? Set.of()
+                : new HashSet<>(savedPostRepository.findSavedPostIds(me, postIds));
+
         Map<UUID, List<ReactionType>> topMap = postReactionCountRepository
                 .findPositiveByPostIdIn(postIds).stream()
                 .collect(Collectors.groupingBy(
@@ -400,6 +407,8 @@ public class PostServiceImpl implements PostService {
         return posts.stream().map(post -> {
             PostResponse r = postMapper.toResponse(
                     post, mediaMap.getOrDefault(post.getId(), List.of()));
+
+            r.setSavedByMe(savedIds.contains(post.getId()));
 
             if (r.getMediaList() != null) {
                 r.getMediaList().forEach(m -> m.setUrl(fileQueryApi.urlOf(m.getFileId())));

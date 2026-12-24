@@ -1,0 +1,200 @@
+import { Fragment, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import {
+  getErrorMessage,
+  isPendingMessage,
+  setOpenConversation,
+  useInfiniteScroll,
+  usePeerTyping,
+  type ChatMessageResponse,
+} from "@social/shared";
+
+import { chat } from "../../api/client";
+import { Avatar } from "../ui/Avatar";
+import { toast } from "../ui/toast";
+import { MessageComposer } from "./MessageComposer";
+
+/** Hai tin cùng người gửi cách nhau dưới mức này thì gộp thành 1 cụm bong bóng */
+const GROUP_GAP = 5 * 60_000;
+/** Cách nhau hơn mức này thì chèn mốc thời gian */
+const TIME_GAP = 15 * 60_000;
+
+const ms = (iso: string) => new Date(iso).getTime();
+
+function timeLabel(iso: string) {
+  const d = new Date(iso);
+  const now = new Date();
+  const hm = d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return hm;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return `${hm} hôm qua`;
+  return `${hm}, ${d.toLocaleDateString("vi-VN")}`;
+}
+
+function TypingBubble() {
+  return (
+    <div className="flex items-center gap-1 rounded-2xl bg-gray-100 px-4 py-3" aria-label="đang nhập">
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className="h-2 w-2 rounded-full bg-gray-400 motion-safe:animate-bounce"
+          style={{ animationDelay: `${i * 150}ms` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function ChatThread({ conversationId, myId }: { conversationId: string; myId: string }) {
+  const conv = chat.useConversation(conversationId);
+  const q = chat.useMessages(conversationId);
+  const send = chat.useSendMessage(conversationId, myId);
+  const markRead = chat.useMarkRead();
+  const typing = usePeerTyping(conversationId);
+  const lastMarked = useRef<string | null>(null);
+
+  const loadOlderRef = useInfiniteScroll({
+    hasNextPage: !!q.hasNextPage,
+    isFetchingNextPage: q.isFetchingNextPage,
+    fetchNextPage: q.fetchNextPage,
+  });
+
+  // Đánh dấu đang mở: tin đến ở đây không tăng số chưa đọc
+  useEffect(() => {
+    setOpenConversation(conversationId);
+    lastMarked.current = null;
+    return () => setOpenConversation(null);
+  }, [conversationId]);
+
+  const msgs = q.data?.pages.flatMap((p) => p.items) ?? []; // mới nhất trước
+  const newest = msgs[0];
+  const peer = conv.data?.peer;
+  const name = peer?.fullName || peer?.username || "Người dùng";
+
+  // Có tin mới của người kia khi đang xem → báo "đã xem"
+  useEffect(() => {
+    const tryMark = () => {
+      if (!newest || isPendingMessage(newest) || newest.senderId === myId) return;
+      if (document.visibilityState !== "visible" || lastMarked.current === newest.messageId) return;
+      lastMarked.current = newest.messageId;
+      markRead.mutate(conversationId);
+    };
+    tryMark();
+    document.addEventListener("visibilitychange", tryMark);
+    return () => document.removeEventListener("visibilitychange", tryMark);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId, newest?.messageId, myId]);
+
+  const onSend = (content: string) =>
+    send.mutate(
+      { content, tempId: `temp-${Date.now()}-${Math.random().toString(36).slice(2)}` },
+      { onError: (e) => toast.error(getErrorMessage(e)) },
+    );
+
+  // Tin mới nhất của mình → dòng trạng thái Đang gửi / Đã gửi / Đã xem
+  const myLatest = msgs.find((m) => m.senderId === myId);
+  const peerReadAt = conv.data?.peerReadAt;
+  const status = (m: ChatMessageResponse) => {
+    if (isPendingMessage(m)) return "Đang gửi…";
+    if (peerReadAt && ms(peerReadAt) >= ms(m.createdAt)) return "Đã xem";
+    return "Đã gửi";
+  };
+
+  if (conv.isError) {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+        <p className="font-semibold text-gray-800">Không mở được cuộc trò chuyện này.</p>
+        <Link to="/messages" className="text-sm font-semibold text-teal-700 hover:underline">Về danh sách tin nhắn</Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      {/* Đầu khung chat */}
+      <div className="flex items-center gap-3 border-b border-gray-200 px-3 py-2">
+        <Link to="/messages" className="rounded-full p-2 text-gray-600 hover:bg-gray-100 md:hidden" aria-label="Quay lại danh sách">
+          <ArrowLeft className="h-5 w-5" />
+        </Link>
+        {peer ? (
+          <Link to={`/profile/${peer.userId}`} className="flex min-w-0 items-center gap-3 rounded-lg px-1 py-1 hover:bg-gray-100">
+            <Avatar path={peer.avatarUrl} name={name} size={40} />
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-gray-900">{name}</p>
+              <p className="h-4 text-xs text-teal-700">{typing ? "đang nhập..." : ""}</p>
+            </div>
+          </Link>
+        ) : (
+          <div className="h-10 w-40 animate-pulse rounded bg-gray-100" />
+        )}
+      </div>
+
+      {/* Tin nhắn: flex-col-reverse để luôn bám đáy, tin mới nhất là phần tử đầu */}
+      <div className="flex flex-1 flex-col-reverse gap-0.5 overflow-y-auto px-3 py-3" aria-live="polite">
+        {typing && (
+          <div className="mt-1 flex items-end gap-2">
+            <Avatar path={peer?.avatarUrl} name={name} size={28} />
+            <TypingBubble />
+          </div>
+        )}
+
+        {msgs.map((m, i) => {
+          const mine = m.senderId === myId;
+          const older = msgs[i + 1];
+          const newer = msgs[i - 1];
+          const joinOlder = older && older.senderId === m.senderId && ms(m.createdAt) - ms(older.createdAt) < GROUP_GAP;
+          const joinNewer = newer && newer.senderId === m.senderId && ms(newer.createdAt) - ms(m.createdAt) < GROUP_GAP;
+          const showTime = !older || ms(m.createdAt) - ms(older.createdAt) > TIME_GAP;
+
+          // Bo góc như Messenger: góc phía cạnh người gửi nhỏ lại khi nối với tin liền kề
+          const corners = mine
+            ? `${joinOlder ? "rounded-tr-md" : ""} ${joinNewer ? "rounded-br-md" : ""}`
+            : `${joinOlder ? "rounded-tl-md" : ""} ${joinNewer ? "rounded-bl-md" : ""}`;
+
+          return (
+            <Fragment key={m.messageId}>
+              <div className={`flex flex-col ${mine ? "items-end" : "items-start"} ${joinOlder ? "" : "mt-2"}`}>
+                <div className={`flex max-w-[75%] items-end gap-2 ${mine ? "flex-row-reverse" : ""}`}>
+                  {!mine && (
+                    <div className="w-7 shrink-0">
+                      {!joinNewer && <Avatar path={peer?.avatarUrl} name={name} size={28} />}
+                    </div>
+                  )}
+                  <p
+                    title={timeLabel(m.createdAt)}
+                    className={`whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-[15px] leading-5 ${corners} ${
+                      mine ? "bg-teal-600 text-white" : "bg-gray-100 text-gray-900"
+                    } ${isPendingMessage(m) ? "opacity-60" : ""}`}
+                  >
+                    {m.content}
+                  </p>
+                </div>
+                {m === myLatest && <span className="mt-0.5 px-1 text-[11px] text-gray-500">{status(m)}</span>}
+              </div>
+              {showTime && (
+                <p className="py-2 text-center text-[11px] font-medium text-gray-500">{timeLabel(m.createdAt)}</p>
+              )}
+            </Fragment>
+          );
+        })}
+
+        {q.isLoading && <p className="py-6 text-center text-sm text-gray-500">Đang tải tin nhắn...</p>}
+
+        {!q.isLoading && msgs.length === 0 && peer && (
+          <div className="flex flex-col items-center gap-2 py-10 text-center">
+            <Avatar path={peer.avatarUrl} name={name} size={72} />
+            <p className="font-semibold text-gray-900">{name}</p>
+            <p className="text-sm text-gray-500">Hãy gửi lời chào đầu tiên.</p>
+          </div>
+        )}
+
+        <div ref={loadOlderRef} className="h-2 shrink-0" />
+        {q.isFetchingNextPage && <p className="py-2 text-center text-xs text-gray-500">Đang tải tin cũ hơn...</p>}
+      </div>
+
+      <MessageComposer conversationId={conversationId} onSend={onSend} />
+    </div>
+  );
+}

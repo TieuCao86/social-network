@@ -20,10 +20,7 @@ import com.socialnetwork.module.post.internal.entity.enums.PostStatus;
 import com.socialnetwork.module.post.internal.entity.enums.PostVisibility;
 import com.socialnetwork.module.post.internal.mapper.PostMapper;
 import com.socialnetwork.module.post.internal.policy.PostAccessPolicy;
-import com.socialnetwork.module.post.internal.repository.PostMediaRepository;
-import com.socialnetwork.module.post.internal.repository.PostReactionCountRepository;
-import com.socialnetwork.module.post.internal.repository.PostReactionRepository;
-import com.socialnetwork.module.post.internal.repository.PostRepository;
+import com.socialnetwork.module.post.internal.repository.*;
 import com.socialnetwork.module.relationship.api.GraphQueryApi;
 import com.socialnetwork.module.user.api.UserQueryApi;
 import com.socialnetwork.module.user.api.UserSummary;
@@ -58,6 +55,7 @@ class PostServiceImplTest {
     @Mock private UserQueryApi userQueryApi;
     @Mock private PostMapper postMapper;
     @Mock private PostAccessPolicy postAccessPolicy;
+    @Mock private SavedPostRepository savedPostRepository;
 
     @InjectMocks private PostServiceImpl postService;
 

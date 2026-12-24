@@ -60,6 +60,7 @@ export interface PostResponse {
   currentUserReaction: ReactionType | null;
   topReactions: ReactionType[];
   mediaList: MediaItemResponse[];
+  savedByMe?: boolean;
   createdAt: string;
   updatedAt: string;
 }

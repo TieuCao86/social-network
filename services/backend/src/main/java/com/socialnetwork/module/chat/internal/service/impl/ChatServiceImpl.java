@@ -1,0 +1,230 @@
+package com.socialnetwork.module.chat.internal.service.impl;
+
+import com.socialnetwork.common.exception.BusinessException;
+import com.socialnetwork.common.exception.ErrorCode;
+import com.socialnetwork.common.pagination.CursorPage;
+import com.socialnetwork.common.pagination.TimeIdCursor;
+import com.socialnetwork.module.chat.internal.dto.response.ChatPeerResponse;
+import com.socialnetwork.module.chat.internal.dto.response.ChatSocketMessage;
+import com.socialnetwork.module.chat.internal.dto.response.ConversationResponse;
+import com.socialnetwork.module.chat.internal.dto.response.MessageResponse;
+import com.socialnetwork.module.chat.internal.entity.ChatMessage;
+import com.socialnetwork.module.chat.internal.entity.Conversation;
+import com.socialnetwork.module.chat.internal.realtime.ChatDispatcher;
+import com.socialnetwork.module.chat.internal.repository.ChatMessageRepository;
+import com.socialnetwork.module.chat.internal.repository.ConversationRepository;
+import com.socialnetwork.module.chat.internal.service.ChatService;
+import com.socialnetwork.module.file.api.FileQueryApi;
+import com.socialnetwork.module.relationship.api.GraphQueryApi;
+import com.socialnetwork.module.user.api.UserQueryApi;
+import com.socialnetwork.module.user.api.UserSummary;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class ChatServiceImpl implements ChatService {
+
+    private static final int MAX_PAGE = 50;
+    private static final int PREVIEW_LEN = 120;
+
+    private final ConversationRepository conversationRepository;
+    private final ChatMessageRepository messageRepository;
+    private final UserQueryApi userQueryApi;
+    private final GraphQueryApi graphQueryApi;
+    private final FileQueryApi fileQueryApi;
+    private final ChatDispatcher dispatcher;
+
+    // ------------------------------------------------------------------ đọc
+
+    @Override
+    @Transactional(readOnly = true)
+    public CursorPage<ConversationResponse> getConversations(UUID me, String cursor, int size) {
+        int limit = clamp(size);
+        TimeIdCursor.Position pos = TimeIdCursor.decode(cursor);
+
+        List<Conversation> rows = conversationRepository.findPage(
+                me, pos.createdAt(), pos.id(), PageRequest.of(0, limit + 1));
+
+        boolean hasNext = rows.size() > limit;
+        List<Conversation> page = hasNext ? rows.subList(0, limit) : rows;
+
+        String next = hasNext
+                ? TimeIdCursor.encode(page.get(page.size() - 1).getLastMessageAt(), page.get(page.size() - 1).getId())
+                : null;
+
+        return new CursorPage<>(toResponses(page, me), next, hasNext);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ConversationResponse getConversation(UUID me, UUID conversationId) {
+        return toResponses(List.of(requireMember(me, conversationId)), me).get(0);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CursorPage<MessageResponse> getMessages(UUID me, UUID conversationId, String cursor, int size) {
+        requireMember(me, conversationId);
+        int limit = clamp(size);
+        TimeIdCursor.Position pos = TimeIdCursor.decode(cursor);
+
+        List<ChatMessage> rows = messageRepository.findPage(
+                conversationId, pos.createdAt(), pos.id(), PageRequest.of(0, limit + 1));
+
+        boolean hasNext = rows.size() > limit;
+        List<ChatMessage> page = hasNext ? rows.subList(0, limit) : rows;
+
+        String next = hasNext
+                ? TimeIdCursor.encode(page.get(page.size() - 1).getCreatedAt(), page.get(page.size() - 1).getId())
+                : null;
+
+        // Trả về mới nhất trước; client tự đảo để hiển thị
+        return new CursorPage<>(page.stream().map(ChatServiceImpl::toMessage).toList(), next, hasNext);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long getUnreadConversationCount(UUID me) {
+        return conversationRepository.countUnread(me);
+    }
+
+    // ------------------------------------------------------------------ ghi
+
+    @Override
+    @Transactional
+    public ConversationResponse openConversation(UUID me, UUID userId) {
+        if (me.equals(userId)) {
+            throw new BusinessException(ErrorCode.CANNOT_MESSAGE_SELF);
+        }
+        if (userQueryApi.findSummary(userId).isEmpty()) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        assertNotBlocked(me, userId);
+
+        UUID[] pair = Conversation.orderedPair(me, userId);
+        Conversation c = conversationRepository.findByUserAAndUserB(pair[0], pair[1])
+                .orElseGet(() -> create(pair[0], pair[1]));
+
+        return toResponses(List.of(c), me).get(0);
+    }
+
+    @Override
+    @Transactional
+    public MessageResponse sendMessage(UUID me, UUID conversationId, String content) {
+        Conversation c = requireMember(me, conversationId);
+        UUID other = c.otherOf(me);
+        assertNotBlocked(me, other);
+
+        String text = content == null ? "" : content.strip();
+        if (text.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+
+        ChatMessage m = messageRepository.saveAndFlush(ChatMessage.builder()
+                .conversationId(c.getId())
+                .senderId(me)
+                .content(text)
+                .build());
+
+        c.setLastMessageAt(m.getCreatedAt());
+        c.setLastSenderId(me);
+        c.setLastMessagePreview(text.length() > PREVIEW_LEN ? text.substring(0, PREVIEW_LEN) + "…" : text);
+        // Người gửi hiển nhiên đã "xem" tới tin của chính mình
+        c.markReadBy(me, m.getCreatedAt());
+
+        MessageResponse res = toMessage(m);
+        dispatcher.afterCommit(ChatSocketMessage.message(res), other, me);
+        return res;
+    }
+
+    @Override
+    @Transactional
+    public void markRead(UUID me, UUID conversationId) {
+        Conversation c = requireMember(me, conversationId);
+        Instant last = c.getLastMessageAt();
+        if (last == null) {
+            return;
+        }
+        Instant current = c.readAtOf(me);
+        if (current != null && !current.isBefore(last)) {
+            return; // đã đọc rồi, không gửi lại
+        }
+        c.markReadBy(me, last);
+        dispatcher.afterCommit(ChatSocketMessage.read(c.getId(), me, last), c.otherOf(me), me);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void typing(UUID me, UUID conversationId, boolean typing) {
+        conversationRepository.findById(conversationId)
+                .filter(c -> c.hasMember(me))
+                .ifPresent(c -> dispatcher.send(c.otherOf(me), ChatSocketMessage.typing(c.getId(), me, typing)));
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private Conversation create(UUID a, UUID b) {
+        try {
+            return conversationRepository.saveAndFlush(Conversation.builder().userA(a).userB(b).build());
+        } catch (DataIntegrityViolationException race) {
+            // Hai người cùng bấm "Nhắn tin" một lúc: dòng kia đã được tạo
+            return conversationRepository.findByUserAAndUserB(a, b).orElseThrow(() -> race);
+        }
+    }
+
+    private Conversation requireMember(UUID me, UUID conversationId) {
+        return conversationRepository.findById(conversationId)
+                .filter(c -> c.hasMember(me))
+                // Không phải thành viên thì trả 404 để không lộ cuộc trò chuyện có tồn tại
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    private void assertNotBlocked(UUID me, UUID other) {
+        if (graphQueryApi.findBlockedUserIds(me).contains(other)) {
+            throw new BusinessException(ErrorCode.CHAT_BLOCKED);
+        }
+    }
+
+    private List<ConversationResponse> toResponses(List<Conversation> list, UUID me) {
+        if (list.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> peerIds = list.stream().map(c -> c.otherOf(me)).distinct().toList();
+        Map<UUID, UserSummary> peers = userQueryApi.findSummaries(peerIds);
+
+        List<UUID> withMessages = list.stream().filter(c -> c.getLastMessageAt() != null).map(Conversation::getId).toList();
+        Map<UUID, Long> unread = withMessages.isEmpty()
+                ? Map.of()
+                : messageRepository.countUnreadByConversation(withMessages, me, Instant.EPOCH).stream()
+                .collect(Collectors.toMap(r -> (UUID) r[0], r -> ((Number) r[1]).longValue()));
+
+        return list.stream().map(c -> {
+            UUID peerId = c.otherOf(me);
+            UserSummary s = peers.get(peerId);
+            ChatPeerResponse peer = s == null
+                    ? new ChatPeerResponse(peerId, null, "Người dùng", null)
+                    : new ChatPeerResponse(s.userId(), s.username(), s.fullName(), fileQueryApi.urlOf(s.avatarFileId()));
+            return new ConversationResponse(
+                    c.getId(), peer, c.getLastMessagePreview(), c.getLastSenderId(), c.getLastMessageAt(),
+                    unread.getOrDefault(c.getId(), 0L), c.readAtOf(peerId));
+        }).toList();
+    }
+
+    private static MessageResponse toMessage(ChatMessage m) {
+        return new MessageResponse(m.getId(), m.getConversationId(), m.getSenderId(), m.getContent(), m.getCreatedAt());
+    }
+
+    private static int clamp(int size) {
+        return Math.max(1, Math.min(size, MAX_PAGE));
+    }
+}

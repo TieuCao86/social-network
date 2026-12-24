@@ -350,7 +350,19 @@ public enum ErrorCode {
             "REPORT_002",
             "Vui lòng mô tả vấn đề khi chọn lý do \"Vấn đề khác\".",
             HttpStatus.BAD_REQUEST
-    );
+    ),
+
+    CANNOT_MESSAGE_SELF(
+            "CHAT_001",
+                    "Không thể nhắn tin cho chính mình.",
+            HttpStatus.BAD_REQUEST
+            ),
+
+    CHAT_BLOCKED(
+            "CHAT_002",
+                    "Không thể nhắn tin với người dùng này.",
+            HttpStatus.FORBIDDEN
+            );
 
     private final String code;
     private final String message;

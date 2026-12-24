@@ -19,6 +19,7 @@ public interface PostMapper {
     @Mapping(target = "totalReactions", source = "post.reactionCount")
     @Mapping(target = "commentCount", source = "post.commentCount")
     @Mapping(target = "currentUserReaction", ignore = true)
+    @Mapping(target = "savedByMe", ignore = true)
     @Mapping(target = "topReactions", ignore = true)
     @Mapping(target = "shareCount", constant = "0L")
     PostResponse toResponse(
@@ -32,6 +33,7 @@ public interface PostMapper {
     @Mapping(target = "commentCount", source = "commentCount")
     @Mapping(target = "currentUserReaction", ignore = true)
     @Mapping(target = "topReactions", ignore = true)
+    @Mapping(target = "savedByMe", ignore = true)
     @Mapping(target = "shareCount", constant = "0L")
     PostResponse toResponse(Post post);
 

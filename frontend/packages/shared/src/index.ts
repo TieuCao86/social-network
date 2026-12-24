@@ -13,6 +13,8 @@ export * from "./services/profile.service";
 export * from "./services/file.service";
 export * from "./services/notification.service";
 export * from "./services/report.service";
+export * from "./services/chat.service";
+export * from "./services/library.service";
 
 export * from "./types/api";
 export * from "./types/auth";
@@ -23,6 +25,7 @@ export * from "./types/relationship";
 export * from "./types/profile";
 export * from "./types/notification";
 export * from "./types/report";
+export * from "./types/chat";
 
 export * from "./constants/theme";
 export * from "./constants/queryKeys";
@@ -40,6 +43,8 @@ export * from "./hooks/useInfiniteScroll";
 export * from "./hooks/profile.hooks";
 export * from "./hooks/notification.hooks";
 export * from "./hooks/report.hooks";
+export * from "./hooks/chat.hooks";
+export * from "./hooks/library.hooks";
 
 export * from "./utils/formatRelativeTime";
 export * from "./utils/relationship";
@@ -47,3 +52,4 @@ export * from "./utils/avatar";
 export * from "./utils/notification";
 
 export * from "./realtime/useNotificationSocket";
+export * from "./realtime/chatSocket";

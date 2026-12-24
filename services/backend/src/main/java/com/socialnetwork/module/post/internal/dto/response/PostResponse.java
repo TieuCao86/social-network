@@ -33,6 +33,8 @@ public class PostResponse {
 
     private List<MediaItemResponse> mediaList;
 
+    private boolean savedByMe;
+
     private Instant createdAt;
 
     private Instant updatedAt;
