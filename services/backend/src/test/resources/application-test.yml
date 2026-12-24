@@ -49,6 +49,8 @@ app:
   cookie:
     secure: false
     same-site: Lax
+  rate-limit:
+    enabled: false
 
 logging:
   level:

@@ -8,19 +8,27 @@ import {
   UserCheck,
   UserPlus,
   UserX,
+  Flag,
   type LucideIcon,
 } from "lucide-react";
 import { getErrorMessage } from "@social/shared";
 
 import { relationship } from "../../api/client";
 import { toast } from "../ui/toast";
+import { ReportDialog } from "../report/ReportDialog";
 
-const BTN = "flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition disabled:opacity-50";
+const BTN =
+  "flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition disabled:opacity-50";
 const PRIMARY = `${BTN} bg-teal-600 text-white hover:bg-teal-700`;
 const GRAY = `${BTN} bg-gray-200 text-gray-800 hover:bg-gray-300`;
 const onError = { onError: (e: unknown) => toast.error(getErrorMessage(e)) };
 
-type Item = { label: string; icon: LucideIcon; onClick: () => void; danger?: boolean };
+type Item = {
+  label: string;
+  icon: LucideIcon;
+  onClick: () => void;
+  danger?: boolean;
+};
 
 function Dropdown({
   trigger,
@@ -47,7 +55,12 @@ function Dropdown({
 
   return (
     <div className="relative" ref={ref}>
-      <button type="button" disabled={disabled} className={className} onClick={() => setOpen((o) => !o)}>
+      <button
+        type="button"
+        disabled={disabled}
+        className={className}
+        onClick={() => setOpen((o) => !o)}
+      >
         {trigger}
       </button>
       {open && (
@@ -74,12 +87,20 @@ function Dropdown({
   );
 }
 
-export function ProfileRelationButtons({ userId, name }: { userId: string; name: string }) {
+export function ProfileRelationButtons({
+  userId,
+  name,
+}: {
+  userId: string;
+  name: string;
+}) {
   const { data: r, isLoading } = relationship.useRelationship(userId);
   const a = relationship.useRelationshipActions();
   const busy = Object.values(a).some((m) => m.isPending);
+  const [reporting, setReporting] = useState(false);
 
-  if (isLoading || !r) return <div className="h-9 w-64 animate-pulse rounded-md bg-gray-200" />;
+  if (isLoading || !r)
+    return <div className="h-9 w-64 animate-pulse rounded-md bg-gray-200" />;
 
   if (r.blocking) {
     return (
@@ -97,22 +118,44 @@ export function ProfileRelationButtons({ userId, name }: { userId: string; name:
   }
 
   if (r.blockedBy) {
-    return <span className="text-sm text-gray-500">Bạn không thể tương tác với người này.</span>;
+    return (
+      <span className="text-sm text-gray-500">
+        Bạn không thể tương tác với người này.
+      </span>
+    );
   }
 
   const followItem: Item = r.following
-    ? { label: "Bỏ theo dõi", icon: UserX, onClick: () => a.unfollow.mutate(userId, onError) }
-    : { label: r.followedBy ? "Theo dõi lại" : "Theo dõi", icon: Rss, onClick: () => a.follow.mutate(userId, onError) };
+    ? {
+        label: "Bỏ theo dõi",
+        icon: UserX,
+        onClick: () => a.unfollow.mutate(userId, onError),
+      }
+    : {
+        label: r.followedBy ? "Theo dõi lại" : "Theo dõi",
+        icon: Rss,
+        onClick: () => a.follow.mutate(userId, onError),
+      };
 
   const blockItem: Item = {
     label: "Chặn",
     icon: Ban,
     danger: true,
     onClick: () => {
-      if (confirm(`Chặn ${name}? Hai bạn sẽ hủy kết bạn, bỏ theo dõi nhau và không thấy bài viết của nhau.`)) {
+      if (
+        confirm(
+          `Chặn ${name}? Hai bạn sẽ hủy kết bạn, bỏ theo dõi nhau và không thấy bài viết của nhau.`,
+        )
+      ) {
         a.block.mutate(userId, onError);
       }
     },
+  };
+
+  const reportItem: Item = {
+    label: "Báo cáo trang cá nhân",
+    icon: Flag,
+    onClick: () => setReporting(true),
   };
 
   let primary: ReactNode;
@@ -135,7 +178,8 @@ export function ProfileRelationButtons({ userId, name }: { userId: string; name:
             icon: UserX,
             danger: true,
             onClick: () => {
-              if (confirm(`Hủy kết bạn với ${name}?`)) a.unfriend.mutate(userId, onError);
+              if (confirm(`Hủy kết bạn với ${name}?`))
+                a.unfriend.mutate(userId, onError);
             },
           },
         ]}
@@ -154,21 +198,38 @@ export function ProfileRelationButtons({ userId, name }: { userId: string; name:
           </>
         }
         items={[
-          { label: "Xác nhận", icon: UserCheck, onClick: () => a.accept.mutate(userId, onError) },
-          { label: "Xóa lời mời", icon: UserX, danger: true, onClick: () => a.reject.mutate(userId, onError) },
+          {
+            label: "Xác nhận",
+            icon: UserCheck,
+            onClick: () => a.accept.mutate(userId, onError),
+          },
+          {
+            label: "Xóa lời mời",
+            icon: UserX,
+            danger: true,
+            onClick: () => a.reject.mutate(userId, onError),
+          },
         ]}
       />
     );
   } else if (r.requestSent) {
     primary = (
-      <button className={GRAY} disabled={busy} onClick={() => a.cancel.mutate(userId, onError)}>
+      <button
+        className={GRAY}
+        disabled={busy}
+        onClick={() => a.cancel.mutate(userId, onError)}
+      >
         <UserX className="h-4 w-4" />
         Hủy lời mời
       </button>
     );
   } else {
     primary = (
-      <button className={PRIMARY} disabled={busy} onClick={() => a.send.mutate(userId, onError)}>
+      <button
+        className={PRIMARY}
+        disabled={busy}
+        onClick={() => a.send.mutate(userId, onError)}
+      >
         <UserPlus className="h-4 w-4" />
         Thêm bạn bè
       </button>
@@ -193,10 +254,27 @@ export function ProfileRelationButtons({ userId, name }: { userId: string; name:
           Nhắn tin
         </button>
 
-        <Dropdown className={`${GRAY} px-3`} trigger={<MoreHorizontal className="h-4 w-4" />} items={[blockItem]} />
+        <Dropdown
+          className={`${GRAY} px-3`}
+          trigger={<MoreHorizontal className="h-4 w-4" />}
+          items={[reportItem, blockItem]}
+        />
+
+        {reporting && (
+          <ReportDialog
+            targetType="USER"
+            targetId={userId}
+            targetName={name}
+            onClose={() => setReporting(false)}
+          />
+        )}
       </div>
 
-      {r.mutualFriendCount > 0 && <span className="text-xs text-gray-500">{r.mutualFriendCount} bạn chung</span>}
+      {r.mutualFriendCount > 0 && (
+        <span className="text-xs text-gray-500">
+          {r.mutualFriendCount} bạn chung
+        </span>
+      )}
     </div>
   );
 }

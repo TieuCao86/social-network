@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Globe, Link2, Lock, MessageSquare, MoreHorizontal, Pencil, Share2, ThumbsUp, Trash2, Users,
+  Globe,
+  Link2,
+  Lock,
+  MessageSquare,
+  MoreHorizontal,
+  Pencil,
+  Share2,
+  ThumbsUp,
+  Trash2,
+  Users,
+  Flag,
 } from "lucide-react";
 import {
   formatRelativeTime,
@@ -18,23 +28,63 @@ import { CommentSection } from "../comment/CommentSection";
 import { CreatePost } from "./CreatePost";
 import { Avatar } from "../ui/Avatar";
 import { toast } from "../ui/toast";
+import { ReportDialog } from "../report/ReportDialog";
 
 const REACTIONS = [
-  { type: ReactionType.LIKE, emoji: "👍", label: "Thích", color: "text-teal-600" },
-  { type: ReactionType.LOVE, emoji: "❤️", label: "Yêu thích", color: "text-red-500" },
-  { type: ReactionType.HAHA, emoji: "😂", label: "Haha", color: "text-yellow-500" },
-  { type: ReactionType.WOW, emoji: "😮", label: "Wow", color: "text-yellow-600" },
-  { type: ReactionType.SAD, emoji: "😢", label: "Buồn", color: "text-yellow-500" },
-  { type: ReactionType.ANGRY, emoji: "😡", label: "Phẫn nộ", color: "text-orange-600" },
+  {
+    type: ReactionType.LIKE,
+    emoji: "👍",
+    label: "Thích",
+    color: "text-teal-600",
+  },
+  {
+    type: ReactionType.LOVE,
+    emoji: "❤️",
+    label: "Yêu thích",
+    color: "text-red-500",
+  },
+  {
+    type: ReactionType.HAHA,
+    emoji: "😂",
+    label: "Haha",
+    color: "text-yellow-500",
+  },
+  {
+    type: ReactionType.WOW,
+    emoji: "😮",
+    label: "Wow",
+    color: "text-yellow-600",
+  },
+  {
+    type: ReactionType.SAD,
+    emoji: "😢",
+    label: "Buồn",
+    color: "text-yellow-500",
+  },
+  {
+    type: ReactionType.ANGRY,
+    emoji: "😡",
+    label: "Phẫn nộ",
+    color: "text-orange-600",
+  },
 ];
 
-const VISIBILITY: Record<PostVisibility, { Icon: typeof Globe; label: string }> = {
+const VISIBILITY: Record<
+  PostVisibility,
+  { Icon: typeof Globe; label: string }
+> = {
   PUBLIC: { Icon: Globe, label: "Công khai" },
   FRIENDS: { Icon: Users, label: "Bạn bè" },
   PRIVATE: { Icon: Lock, label: "Chỉ mình tôi" },
 };
 
-function MediaGrid({ media, postId }: { media: MediaItemResponse[]; postId: string }) {
+function MediaGrid({
+  media,
+  postId,
+}: {
+  media: MediaItemResponse[];
+  postId: string;
+}) {
   if (!media.length) return null;
 
   const sorted = [...media].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -43,7 +93,9 @@ function MediaGrid({ media, postId }: { media: MediaItemResponse[]; postId: stri
   const single = sorted.length === 1;
 
   return (
-    <div className={`grid gap-0.5 bg-gray-100 ${single ? "grid-cols-1" : "grid-cols-2"}`}>
+    <div
+      className={`grid gap-0.5 bg-gray-100 ${single ? "grid-cols-1" : "grid-cols-2"}`}
+    >
       {shown.map((m, i) => {
         const src = toAbsoluteUrl(API_URL, m.url) ?? "";
         const tall = sorted.length === 3 && i === 0; // 3 ảnh: ảnh đầu cao gấp đôi
@@ -53,9 +105,19 @@ function MediaGrid({ media, postId }: { media: MediaItemResponse[]; postId: stri
             className={`relative bg-black overflow-hidden ${single ? "" : "aspect-square"} ${tall ? "row-span-2 !aspect-auto" : ""}`}
           >
             {m.type === "VIDEO" ? (
-              <video src={src} controls preload="metadata" className={`w-full h-full ${single ? "max-h-[600px] object-contain" : "object-cover"}`} />
+              <video
+                src={src}
+                controls
+                preload="metadata"
+                className={`w-full h-full ${single ? "max-h-[600px] object-contain" : "object-cover"}`}
+              />
             ) : (
-              <img src={src} alt="" loading="lazy" className={`w-full h-full ${single ? "max-h-[600px] object-contain" : "object-cover"}`} />
+              <img
+                src={src}
+                alt=""
+                loading="lazy"
+                className={`w-full h-full ${single ? "max-h-[600px] object-contain" : "object-cover"}`}
+              />
             )}
 
             {i === 3 && extra > 0 && (
@@ -88,6 +150,7 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
   const [showPicker, setShowPicker] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
   const pickerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -97,13 +160,19 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+      if (menuRef.current && !menuRef.current.contains(e.target as Node))
+        setMenuOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [menuOpen]);
 
-  useEffect(() => () => { if (pickerTimer.current) clearTimeout(pickerTimer.current); }, []);
+  useEffect(
+    () => () => {
+      if (pickerTimer.current) clearTimeout(pickerTimer.current);
+    },
+    [],
+  );
 
   const author = post.author;
   const authorName = author.fullName || author.username;
@@ -132,13 +201,17 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
   const handleDelete = () => {
     setMenuOpen(false);
     if (!window.confirm("Xóa bài viết này? Không thể hoàn tác.")) return;
-    remove.mutate(post.postId, { onError: (e) => toast.error(getErrorMessage(e)) });
+    remove.mutate(post.postId, {
+      onError: (e) => toast.error(getErrorMessage(e)),
+    });
   };
 
   const copyLink = async () => {
     setMenuOpen(false);
-    await navigator.clipboard.writeText(`${window.location.origin}/posts/${post.postId}`);
-    toast.success("Đã sao chép liên kết")
+    await navigator.clipboard.writeText(
+      `${window.location.origin}/posts/${post.postId}`,
+    );
+    toast.success("Đã sao chép liên kết");
   };
 
   const longText = (post.content?.length ?? 0) > 400 && !expanded;
@@ -152,7 +225,10 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
             <Avatar path={author.avatarUrl} name={authorName} size={40} />
           </Link>
           <div>
-            <Link to={`/profile/${author.userId}`} className="font-bold text-sm text-gray-900 hover:underline">
+            <Link
+              to={`/profile/${author.userId}`}
+              className="font-bold text-sm text-gray-900 hover:underline"
+            >
               {authorName}
             </Link>
             <div className="flex items-center gap-1 text-xs text-gray-500">
@@ -180,17 +256,40 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
             <div className="absolute right-0 top-10 w-52 bg-white rounded-xl shadow-xl border border-gray-100 p-1.5 z-20 text-sm">
               {isMine && (
                 <>
-                  <button onClick={() => { setMenuOpen(false); setEditing(true); }} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100">
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setEditing(true);
+                    }}
+                    className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100"
+                  >
                     <Pencil className="w-4 h-4" /> Chỉnh sửa bài viết
                   </button>
-                  <button onClick={handleDelete} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100 text-red-600">
+                  <button
+                    onClick={handleDelete}
+                    className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100 text-red-600"
+                  >
                     <Trash2 className="w-4 h-4" /> Xóa bài viết
                   </button>
                 </>
               )}
-              <button onClick={copyLink} className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100">
+              <button
+                onClick={copyLink}
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100"
+              >
                 <Link2 className="w-4 h-4" /> Sao chép liên kết
               </button>
+              {!isMine && (
+                <button
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setReporting(true);
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-gray-100"
+                >
+                  <Flag className="w-4 h-4" /> Báo cáo bài viết
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -201,7 +300,10 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
         <div className="px-4 pb-3 text-sm text-gray-800 whitespace-pre-line break-words">
           {longText ? `${post.content.slice(0, 400)}… ` : post.content}
           {longText && (
-            <button onClick={() => setExpanded(true)} className="font-semibold text-gray-600 hover:underline">
+            <button
+              onClick={() => setExpanded(true)}
+              className="font-semibold text-gray-600 hover:underline"
+            >
               Xem thêm
             </button>
           )}
@@ -221,7 +323,10 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
             {post.totalReactions > 0 && <span>{post.totalReactions}</span>}
           </div>
           {post.commentCount > 0 && (
-            <button onClick={() => setShowComments(true)} className="hover:underline">
+            <button
+              onClick={() => setShowComments(true)}
+              className="hover:underline"
+            >
               {post.commentCount} bình luận
             </button>
           )}
@@ -230,7 +335,11 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
 
       {/* ACTIONS */}
       <div className="mx-3 py-1 border-t border-gray-200 grid grid-cols-3 text-sm font-semibold text-gray-600 relative">
-        <div className="relative" onMouseEnter={openPicker} onMouseLeave={closePicker}>
+        <div
+          className="relative"
+          onMouseEnter={openPicker}
+          onMouseLeave={closePicker}
+        >
           {showPicker && (
             <div className="absolute bottom-full left-0 mb-2 bg-white shadow-xl rounded-full px-2 py-1.5 flex gap-1 border border-gray-200 z-20">
               {REACTIONS.map((r) => (
@@ -249,10 +358,16 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
 
           <button
             type="button"
-            onClick={() => reactWith(post.currentUserReaction ?? ReactionType.LIKE)}
+            onClick={() =>
+              reactWith(post.currentUserReaction ?? ReactionType.LIKE)
+            }
             className={`w-full flex items-center justify-center gap-2 py-2 rounded-lg hover:bg-gray-100 ${active?.color ?? ""}`}
           >
-            {active && active.type !== ReactionType.LIKE ? <span>{active.emoji}</span> : <ThumbsUp className="w-4 h-4" />}
+            {active && active.type !== ReactionType.LIKE ? (
+              <span>{active.emoji}</span>
+            ) : (
+              <ThumbsUp className="w-4 h-4" />
+            )}
             {active?.label ?? "Thích"}
           </button>
         </div>
@@ -265,21 +380,38 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
           <MessageSquare className="w-4 h-4" /> Bình luận
         </button>
 
-        <button type="button" onClick={copyLink} className="flex items-center justify-center gap-2 py-2 rounded-lg hover:bg-gray-100">
+        <button
+          type="button"
+          onClick={copyLink}
+          className="flex items-center justify-center gap-2 py-2 rounded-lg hover:bg-gray-100"
+        >
           <Share2 className="w-4 h-4" /> Chia sẻ
         </button>
       </div>
 
       {/* COMMENTS */}
-      {showComments && <CommentSection postId={post.postId} commentCount={post.commentCount} />}
+      {showComments && (
+        <CommentSection postId={post.postId} commentCount={post.commentCount} />
+      )}
 
       {/* EDIT MODAL */}
       {editing && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setEditing(false)}>
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          onClick={() => setEditing(false)}
+        >
           <div className="w-full max-w-xl" onClick={(e) => e.stopPropagation()}>
             <CreatePost editing={post} onDone={() => setEditing(false)} />
           </div>
         </div>
+      )}
+      {reporting && (
+        <ReportDialog
+          targetType="POST"
+          targetId={post.postId}
+          targetName={authorName}
+          onClose={() => setReporting(false)}
+        />
       )}
     </article>
   );

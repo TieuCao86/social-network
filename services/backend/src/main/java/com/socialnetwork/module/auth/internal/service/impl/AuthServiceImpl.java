@@ -5,6 +5,7 @@ import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.common.security.JwtTokenProvider;
 import com.socialnetwork.module.auth.internal.dto.request.LoginRequest;
 import com.socialnetwork.module.auth.internal.dto.response.AuthResult;
+import com.socialnetwork.module.auth.internal.security.LoginAttemptGuard;
 import com.socialnetwork.module.auth.internal.service.AuthService;
 import com.socialnetwork.module.user.api.UserAccountApi;
 import com.socialnetwork.module.user.api.UserCredentials;
@@ -28,27 +29,24 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
 
+    private final LoginAttemptGuard loginAttemptGuard;
+
     private final RefreshTokenService refreshTokenService;
 
     @Override
     public AuthResult login(LoginRequest request, String clientType) {
+        String login = request.getPhoneOrEmail();
+        loginAttemptGuard.checkNotLocked(login);
 
-        UserCredentials user = userQueryApi
-                .findCredentialsByLogin(request.getPhoneOrEmail())
-                .orElseThrow(() ->
-                        new BusinessException(
-                                ErrorCode.INVALID_CREDENTIALS
-                        )
-                );
+        UserCredentials user = userQueryApi.findCredentialsByLogin(login).orElse(null);
 
-        if (!passwordEncoder.matches(
-                request.getPassword(),
-                user.passwordHash()
-        )) {
-            throw new BusinessException(
-                    ErrorCode.INVALID_CREDENTIALS
-            );
+        // Sai tài khoản hay sai mật khẩu đều tính 1 lần sai và trả cùng một lỗi
+        // (không để lộ tài khoản có tồn tại hay không)
+        if (user == null || !passwordEncoder.matches(request.getPassword(), user.passwordHash())) {
+            loginAttemptGuard.recordFailure(login);
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
+        loginAttemptGuard.reset(login);
 
         if (user.status() != UserStatus.ACTIVE) {
             throw new BusinessException(

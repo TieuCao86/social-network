@@ -12,6 +12,7 @@ export * from "./services/relationship.service";
 export * from "./services/profile.service";
 export * from "./services/file.service";
 export * from "./services/notification.service";
+export * from "./services/report.service";
 
 export * from "./types/api";
 export * from "./types/auth";
@@ -21,6 +22,7 @@ export * from "./types/comment";
 export * from "./types/relationship";
 export * from "./types/profile";
 export * from "./types/notification";
+export * from "./types/report";
 
 export * from "./constants/theme";
 export * from "./constants/queryKeys";
@@ -37,6 +39,7 @@ export * from "./hooks/relationship.hooks";
 export * from "./hooks/useInfiniteScroll";
 export * from "./hooks/profile.hooks";
 export * from "./hooks/notification.hooks";
+export * from "./hooks/report.hooks";
 
 export * from "./utils/formatRelativeTime";
 export * from "./utils/relationship";

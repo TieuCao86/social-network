@@ -5,6 +5,7 @@ import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.common.security.JwtTokenProvider;
 import com.socialnetwork.module.auth.internal.dto.request.LoginRequest;
 import com.socialnetwork.module.auth.internal.dto.response.AuthResult;
+import com.socialnetwork.module.auth.internal.security.LoginAttemptGuard;
 import com.socialnetwork.module.user.api.dto.UserCreateRequest;
 import com.socialnetwork.module.user.api.dto.UserResponse;
 import com.socialnetwork.module.user.internal.entity.User;
@@ -46,6 +47,9 @@ class AuthServiceImplTest {
 
     @Mock
     private RefreshTokenService refreshTokenService;
+
+    @Mock
+    private LoginAttemptGuard loginAttemptGuard;
 
     @InjectMocks
     private AuthServiceImpl authService;

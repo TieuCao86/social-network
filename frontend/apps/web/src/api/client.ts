@@ -9,6 +9,7 @@ import {
   createRelationshipHooks,
   createProfileHooks,
   createNotificationHooks,
+  createReportHooks,
   wsUrlFrom,
 } from "@social/shared";
 
@@ -82,3 +83,4 @@ export const comment = createCommentHooks(apiClient);
 export const relationship = createRelationshipHooks(apiClient);
 export const profile = createProfileHooks(apiClient);
 export const notification = createNotificationHooks(apiClient);
+export const report = createReportHooks(apiClient);

@@ -94,6 +94,12 @@ public enum ErrorCode {
             HttpStatus.UNAUTHORIZED
     ),
 
+    TOO_MANY_LOGIN_ATTEMPTS(
+            "AUTH_006",
+            "Bạn đã đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.",
+            HttpStatus.TOO_MANY_REQUESTS
+    ),
+
     // =======================================================
     // 3. Password (PASSWORD_xxx)
     // =======================================================
@@ -328,6 +334,22 @@ public enum ErrorCode {
             "FILE_001",
             "File không tồn tại hoặc không phải do bạn tải lên.",
             HttpStatus.FORBIDDEN
+    ),
+
+    // =======================================================
+    // 8. Kiểm duyệt (REPORT_xxx)
+    // =======================================================
+
+    REPORT_OWN_CONTENT(
+            "REPORT_001",
+            "Bạn không thể báo cáo nội dung của chính mình.",
+            HttpStatus.BAD_REQUEST
+    ),
+
+    REPORT_DETAILS_REQUIRED(
+            "REPORT_002",
+            "Vui lòng mô tả vấn đề khi chọn lý do \"Vấn đề khác\".",
+            HttpStatus.BAD_REQUEST
     );
 
     private final String code;
