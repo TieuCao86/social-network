@@ -6,6 +6,9 @@ import * as SplashScreen from "expo-splash-screen";
 import { queryClient } from "../api/queryClient";
 import { session, useSessionStatus } from "../auth/session";
 
+import "../api/networkSetup";
+import { OfflineBanner } from "../components/ui/OfflineBanner";
+
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -30,6 +33,7 @@ export default function RootLayout() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(app)" />
       </Stack>
+      <OfflineBanner />
     </QueryClientProvider>
   );
 }
