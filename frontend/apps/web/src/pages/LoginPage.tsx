@@ -145,12 +145,12 @@ export function LoginPage() {
 
             {/* Forgot Password */}
             <div className="text-center mt-4">
-              <a
-                href="#forgot"
+              <Link
+                to="/forgot-password"
                 className="text-xs sm:text-sm text-slate-500 hover:text-slate-700 transition"
               >
                 Forgot Password?
-              </a>
+              </Link>
             </div>
 
             {/* Create account */}

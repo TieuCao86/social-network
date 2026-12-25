@@ -67,6 +67,11 @@ app:
       enabled: ${EXPO_PUSH_ENABLED:false}
   mail:
     enabled: ${MAIL_ENABLED:false}
+    # Có BREVO_API_KEY thì gửi mail qua Brevo; MAIL_FROM phải là email đã xác minh ở Brevo
+    from: ${MAIL_FROM:no-reply@socialnetwork.local}
+    from-name: ConnectHub
+    brevo:
+      api-key: ${BREVO_API_KEY:}
   file:
     storage: ${FILE_STORAGE:local}   # local | s3
     storage-dir: /app/uploads

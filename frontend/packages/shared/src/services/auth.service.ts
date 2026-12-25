@@ -21,4 +21,11 @@ export const createAuthService = (client: ApiClient) => ({
       client.post<null>("/api/auth/logout", refreshToken ? { refreshToken } : undefined),
       "Đăng xuất thất bại",
     ),
+
+  /** Luôn báo thành công (không lộ email có tồn tại hay không) */
+  forgotPassword: (email: string) =>
+    unwrapVoid(client.post<null>("/api/auth/forgot-password", { email }), "Không gửi được mã"),
+
+  resetPassword: (body: { email: string; otp: string; newPassword: string; confirmPassword: string }) =>
+    unwrapVoid(client.post<null>("/api/auth/reset-password", body), "Không đặt lại được mật khẩu"),
 });

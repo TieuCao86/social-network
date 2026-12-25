@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import {
   Bookmark,
   Image as ImageIcon,
-  Plus,
   Settings,
   Smile,
   Users,
@@ -20,6 +19,7 @@ import { Avatar } from "../components/ui/Avatar";
 import { Navbar } from "../components/ui/Navbar";
 import { PostSkeleton } from "../components/post/PostSkeleton";
 import { toast } from "../components/ui/toast";
+import { StoriesRow } from "../components/story/StoriesRow";
 
 const CARD = "bg-white rounded-lg shadow-[0_1px_2px_rgba(0,0,0,0.2)]";
 
@@ -67,37 +67,6 @@ function ComposerBar({ onOpen }: { onOpen: () => void }) {
         className="hidden sm:block p-2 rounded-lg hover:bg-gray-100"
       >
         <Smile className="w-6 h-6 text-yellow-500" />
-      </button>
-    </div>
-  );
-}
-
-// ============================================================
-// Hàng "Tạo tin" (chưa có API tin → chỉ thẻ của mình)
-// ============================================================
-
-function StoriesRow() {
-  const { data: me } = profile.useMyProfile();
-  const name = me?.fullName || me?.username;
-
-  return (
-    <div className="flex gap-2 overflow-x-auto">
-      <button
-        type="button"
-        onClick={() => toast.soon("Tin")}
-        className={`${CARD} w-[112px] h-[200px] shrink-0 overflow-hidden flex flex-col group`}
-      >
-        <div className="flex-1 w-full bg-teal-50 flex items-center justify-center overflow-hidden">
-          <div className="group-hover:scale-105 transition">
-            <Avatar path={me?.avatarUrl} name={name} size={72} />
-          </div>
-        </div>
-        <div className="relative h-14 w-full bg-white flex items-end justify-center pb-2">
-          <span className="absolute -top-4 left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-teal-600 border-4 border-white flex items-center justify-center">
-            <Plus className="w-4 h-4 text-white" />
-          </span>
-          <span className="text-xs font-semibold text-gray-800">Tạo tin</span>
-        </div>
       </button>
     </div>
   );

@@ -74,5 +74,11 @@ export const createUseAuth = (client: ApiClient) => {
     });
   };
 
-  return { useMe, useLogin, useLogout, useRegister };
+  const useForgotPassword = () =>
+    useMutation({ mutationFn: (email: string) => authService.forgotPassword(email) });
+
+  const useResetPassword = () =>
+    useMutation({ mutationFn: authService.resetPassword });
+
+  return { useMe, useLogin, useLogout, useRegister, useForgotPassword, useResetPassword };
 };

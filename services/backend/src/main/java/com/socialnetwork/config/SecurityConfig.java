@@ -81,7 +81,8 @@ public class SecurityConfig {
                         // POSTS: chưa đăng nhập chỉ xem được từng bài và trang bài của một người.
                         // Feed bắt buộc đăng nhập. PHẢI đặt TRƯỚC rule bên dưới vì "/api/posts/feed"
                         // cũng khớp mẫu "/api/posts/{id}".
-                        .requestMatchers(HttpMethod.GET, "/api/posts/feed", "/api/posts/discover").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/posts/feed", "/api/posts/discover",
+                                "/api/posts/search", "/api/posts/saved").authenticated()
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/posts/{id}",

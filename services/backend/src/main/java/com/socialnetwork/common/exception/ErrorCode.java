@@ -362,7 +362,13 @@ public enum ErrorCode {
             "CHAT_002",
                     "Không thể nhắn tin với người dùng này.",
             HttpStatus.FORBIDDEN
-            );
+            ),
+
+    STORY_EMPTY(
+            "STORY_001",
+            "Tin cần có ảnh, video hoặc nội dung chữ.",
+            HttpStatus.BAD_REQUEST
+    );
 
     private final String code;
     private final String message;

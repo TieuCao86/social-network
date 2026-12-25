@@ -12,6 +12,7 @@ import {
   createReportHooks,
   createChatHooks,
   createLibraryHooks,
+  createStoryHooks,
   wsUrlFrom,
 } from "@social/shared";
 
@@ -28,19 +29,8 @@ export const WS_CROSS_ORIGIN = !!import.meta.env.VITE_WS_URL;
 
 const axiosClient = createApiClient(API_URL, { withCredentials: true });
 
-const PUBLIC_PATHS = ["/login", "/register"];
-
-// (1) GẮN TRƯỚC: refresh khi 401
-attachRefreshInterceptor(axiosClient, {
-  refresh: () => refreshClient.post("/api/auth/refresh").then(() => undefined),
-  withLock: (fn) =>
-    "locks" in navigator ? navigator.locks.request("auth-refresh", fn) : fn(),
-  onSessionExpired: () => {
-    if (!PUBLIC_PATHS.includes(window.location.pathname)) {
-      window.location.href = "/login";
-    }
-  },
-});
+/** Trang không cần đăng nhập: hết phiên ở đây thì không đẩy về /login */
+const PUBLIC_PATHS = ["/login", "/register", "/forgot-password"];
 
 // Instance riêng cho refresh: tạo cũng bằng createApiClient, KHÔNG gắn interceptor
 const refreshClient = createApiClient(API_URL, {
@@ -59,7 +49,9 @@ attachRefreshInterceptor(axiosClient, {
   withLock: (fn) =>
     "locks" in navigator ? navigator.locks.request("auth-refresh", fn) : fn(),
   onSessionExpired: () => {
-    if (window.location.pathname !== "/login") window.location.href = "/login";
+    if (!PUBLIC_PATHS.includes(window.location.pathname)) {
+      window.location.href = "/login";
+    }
   },
 });
 
@@ -87,4 +79,4 @@ export const profile = createProfileHooks(apiClient);
 export const notification = createNotificationHooks(apiClient);
 export const report = createReportHooks(apiClient);
 export const chat = createChatHooks(apiClient);
-export const library = createLibraryHooks(apiClient);
+export const library = createLibraryHooks(apiClient);export const story = createStoryHooks(apiClient);

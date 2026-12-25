@@ -11,6 +11,8 @@ import { LoginPage } from "./pages/LoginPage";
 import { HomePage } from "./pages/HomePage";
 import { RealtimeBridge } from "./components/notification/RealtimeBridge";
 import { Toaster } from "./components/ui/toast";
+import { useApplyTheme } from "./theme";
+import { ChatDock } from "./components/chat/ChatDock";
 
 // ============================================================
 // Tải trang theo nhu cầu: Login + Home nằm sẵn trong file chính (trang mở đầu tiên),
@@ -77,6 +79,10 @@ const GroupsPage = lazyPage(() => import("./pages/GroupsPage"), "GroupsPage");
 const GamesPage = lazyPage(() => import("./pages/GamesPage"), "GamesPage");
 const MessagesPage = lazyPage(() => import("./pages/MessagesPage"), "MessagesPage");
 const SavedPostsPage = lazyPage(() => import("./pages/SavedPostsPage"), "SavedPostsPage");
+const ForgotPasswordPage = lazyPage(
+  () => import("./pages/ForgotPasswordPage"),
+  "ForgotPasswordPage",
+);
 
 /** Hiện trong lúc tải file của trang: thanh mảnh trên cùng, không che nội dung */
 function PageLoading() {
@@ -92,11 +98,19 @@ function PageLoading() {
 }
 
 /** Trang chưa đăng nhập không mở WebSocket */
-const PUBLIC_PATHS = ["/login", "/register"];
+const PUBLIC_PATHS = ["/login", "/register", "/forgot-password"];
 
 function RealtimeGate() {
   const { pathname } = useLocation();
-  return PUBLIC_PATHS.includes(pathname) ? null : <RealtimeBridge />;
+  const isPublic = PUBLIC_PATHS.includes(pathname);
+  // Chế độ tối chỉ áp dụng sau khi đăng nhập (trang đăng nhập giữ màu thương hiệu)
+  useApplyTheme(!isPublic);
+  return isPublic ? null : (
+    <>
+      <RealtimeBridge />
+      <ChatDock />
+    </>
+  );
 }
 
 function App() {
@@ -110,6 +124,7 @@ function App() {
           {/* Chưa đăng nhập */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
           {/* Mạng xã hội */}
           <Route path="/home" element={<HomePage />} />

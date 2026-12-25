@@ -14,7 +14,8 @@ import {
 import { getErrorMessage } from "@social/shared";
 import { useNavigate } from "react-router-dom";
 
-import { relationship } from "../../api/client";
+import { chat, relationship } from "../../api/client";
+import { openChatWindow } from "../chat/chatWindows";
 import { toast } from "../ui/toast";
 import { ReportDialog } from "../report/ReportDialog";
 
@@ -96,6 +97,19 @@ export function ProfileRelationButtons({
   name: string;
 }) {
   const navigate = useNavigate();
+  const openConversation = chat.useOpenConversation();
+
+  // Máy tính: mở cửa sổ chat nhỏ như Messenger; điện thoại: sang trang Tin nhắn
+  const startChat = () => {
+    if (!window.matchMedia("(min-width: 768px)").matches) {
+      navigate(`/messages?to=${userId}`);
+      return;
+    }
+    openConversation.mutate(userId, {
+      onSuccess: (c) => openChatWindow(c.conversationId),
+      onError: (e) => toast.error(getErrorMessage(e)),
+    });
+  };
   const { data: r, isLoading } = relationship.useRelationship(userId);
   const a = relationship.useRelationshipActions();
   const busy = Object.values(a).some((m) => m.isPending);
@@ -253,7 +267,8 @@ export function ProfileRelationButtons({
 
         <button
           className={GRAY}
-          onClick={() => navigate(`/messages?to=${userId}`)}
+          onClick={startChat}
+          disabled={openConversation.isPending}
         >
           <MessageCircle className="h-4 w-4" />
           Nhắn tin

@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Maximize2, Minus, X } from "lucide-react";
 import {
   getErrorMessage,
   isPendingMessage,
-  setOpenConversation,
+  markConversationOpen,
   useInfiniteScroll,
   usePeerTyping,
   type ChatMessageResponse,
@@ -47,7 +47,15 @@ function TypingBubble() {
   );
 }
 
-export function ChatThread({ conversationId, myId }: { conversationId: string; myId: string }) {
+export function ChatThread({ conversationId, myId, variant = "page", onClose, onMinimize }: {
+  conversationId: string;
+  myId: string;
+  /** "dock": cửa sổ chat nhỏ góc dưới phải (có nút thu nhỏ / đóng) */
+  variant?: "page" | "dock";
+  onClose?: () => void;
+  onMinimize?: () => void;
+}) {
+  const dock = variant === "dock";
   const conv = chat.useConversation(conversationId);
   const q = chat.useMessages(conversationId);
   const send = chat.useSendMessage(conversationId, myId);
@@ -63,9 +71,8 @@ export function ChatThread({ conversationId, myId }: { conversationId: string; m
 
   // Đánh dấu đang mở: tin đến ở đây không tăng số chưa đọc
   useEffect(() => {
-    setOpenConversation(conversationId);
     lastMarked.current = null;
-    return () => setOpenConversation(null);
+    return markConversationOpen(conversationId);
   }, [conversationId]);
 
   const msgs = q.data?.pages.flatMap((p) => p.items) ?? []; // mới nhất trước
@@ -114,13 +121,15 @@ export function ChatThread({ conversationId, myId }: { conversationId: string; m
   return (
     <div className="flex h-full flex-col">
       {/* Đầu khung chat */}
-      <div className="flex items-center gap-3 border-b border-gray-200 px-3 py-2">
-        <Link to="/messages" className="rounded-full p-2 text-gray-600 hover:bg-gray-100 md:hidden" aria-label="Quay lại danh sách">
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
+      <div className={`flex items-center gap-3 border-b border-gray-200 ${dock ? "px-2 py-1.5 shadow-sm" : "px-3 py-2"}`}>
+        {!dock && (
+          <Link to="/messages" className="rounded-full p-2 text-gray-600 hover:bg-gray-100 md:hidden" aria-label="Quay lại danh sách">
+            <ArrowLeft className="h-5 w-5" />
+          </Link>
+        )}
         {peer ? (
           <Link to={`/profile/${peer.userId}`} className="flex min-w-0 items-center gap-3 rounded-lg px-1 py-1 hover:bg-gray-100">
-            <Avatar path={peer.avatarUrl} name={name} size={40} />
+            <Avatar path={peer.avatarUrl} name={name} size={dock ? 32 : 40} />
             <div className="min-w-0">
               <p className="truncate font-semibold text-gray-900">{name}</p>
               <p className="h-4 text-xs text-teal-700">{typing ? "đang nhập..." : ""}</p>
@@ -128,6 +137,19 @@ export function ChatThread({ conversationId, myId }: { conversationId: string; m
           </Link>
         ) : (
           <div className="h-10 w-40 animate-pulse rounded bg-gray-100" />
+        )}
+        {dock && (
+          <div className="ml-auto flex shrink-0 items-center text-teal-700">
+            <Link to={`/messages/${conversationId}`} onClick={onClose} aria-label="Mở trong trang Tin nhắn" title="Mở rộng" className="rounded-full p-1.5 hover:bg-gray-100">
+              <Maximize2 className="h-4 w-4" />
+            </Link>
+            <button type="button" onClick={onMinimize} aria-label="Thu nhỏ" title="Thu nhỏ" className="rounded-full p-1.5 hover:bg-gray-100">
+              <Minus className="h-5 w-5" />
+            </button>
+            <button type="button" onClick={onClose} aria-label="Đóng" title="Đóng" className="rounded-full p-1.5 hover:bg-gray-100">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         )}
       </div>
 
@@ -156,7 +178,7 @@ export function ChatThread({ conversationId, myId }: { conversationId: string; m
           return (
             <Fragment key={m.messageId}>
               <div className={`flex flex-col ${mine ? "items-end" : "items-start"} ${joinOlder ? "" : "mt-2"}`}>
-                <div className={`flex max-w-[75%] items-end gap-2 ${mine ? "flex-row-reverse" : ""}`}>
+                <div className={`flex ${dock ? "max-w-[85%]" : "max-w-[75%]"} items-end gap-2 ${mine ? "flex-row-reverse" : ""}`}>
                   {!mine && (
                     <div className="w-7 shrink-0">
                       {!joinNewer && <Avatar path={peer?.avatarUrl} name={name} size={28} />}

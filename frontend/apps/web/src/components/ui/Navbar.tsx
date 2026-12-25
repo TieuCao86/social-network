@@ -13,6 +13,7 @@ import {
   LogOut,
   ChevronRight,
   UserPlus,
+  ArrowLeft,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 
@@ -22,6 +23,7 @@ import logoImg from "../../assets/logo.png";
 import { NotificationBell } from "../notification/NotificationBell";
 import { toast } from "./toast";
 import { MessengerButton } from "../chat/MessengerButton";
+import { setTheme, useThemeChoice, type ThemeChoice } from "../../theme";
 
 interface NavbarProps {
   activeTab: string;
@@ -40,6 +42,13 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
   const displayName = me?.fullName || me?.username || "Người dùng";
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [menuPanel, setMenuPanel] = useState<"main" | "display">("main");
+  const theme = useThemeChoice();
+
+  // Đóng menu thì lần mở sau về trang chính của menu
+  useEffect(() => {
+    if (!userMenuOpen) setMenuPanel("main");
+  }, [userMenuOpen]);
   const [searchQuery, setSearchQuery] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -113,7 +122,7 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
     {
       icon: Moon,
       label: "Màn hình và trợ năng",
-      onClick: soon("Màn hình"),
+      onClick: () => setMenuPanel("display"),
       arrow: true,
     },
   ];
@@ -202,6 +211,10 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
 
           {userMenuOpen && (
             <div className="absolute right-0 top-10 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 p-3 text-sm z-50">
+              {menuPanel === "display" ? (
+                <DisplayPanel theme={theme} onBack={() => setMenuPanel("main")} />
+              ) : (
+              <>
               {/* Thẻ trang cá nhân */}
               <div
                 onClick={() => go("/profile")}
@@ -263,10 +276,70 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
               <div className="px-2 text-[10px] text-gray-400 leading-relaxed">
                 Quyền riêng tư · Điều khoản · Quảng cáo · Cookie · Xem thêm
               </div>
+              </>
+              )}
             </div>
           )}
         </div>
       </div>
     </header>
+  );
+}
+
+const THEME_OPTIONS: { value: ThemeChoice; label: string; hint?: string }[] = [
+  { value: "light", label: "Tắt" },
+  { value: "dark", label: "Bật" },
+  { value: "system", label: "Tự động", hint: "Tự đổi theo cài đặt của máy." },
+];
+
+/** Trang con "Màn hình và trợ năng" trong menu tài khoản */
+function DisplayPanel({ theme, onBack }: { theme: ThemeChoice; onBack: () => void }) {
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Quay lại"
+          className="w-9 h-9 rounded-full hover:bg-gray-100 flex items-center justify-center"
+        >
+          <ArrowLeft className="w-5 h-5 text-gray-700" />
+        </button>
+        <h3 className="text-lg font-bold text-gray-900">Màn hình và trợ năng</h3>
+      </div>
+
+      <div className="flex gap-3 px-2 py-2">
+        <div className="w-9 h-9 shrink-0 rounded-full bg-gray-200 flex items-center justify-center">
+          <Moon className="w-5 h-5 text-gray-800" />
+        </div>
+        <div className="flex-1">
+          <p className="font-semibold text-gray-900">Chế độ tối</p>
+          <p className="text-xs text-gray-500 mb-2">
+            Giảm độ chói của màn hình, dễ nhìn hơn khi trời tối.
+          </p>
+          <div role="radiogroup" aria-label="Chế độ tối" className="space-y-1">
+            {THEME_OPTIONS.map((o) => (
+              <label
+                key={o.value}
+                className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-gray-100 cursor-pointer"
+              >
+                <span>
+                  <span className="block font-medium text-gray-900">{o.label}</span>
+                  {o.hint && <span className="block text-xs text-gray-500">{o.hint}</span>}
+                </span>
+                <input
+                  type="radio"
+                  name="theme"
+                  value={o.value}
+                  checked={theme === o.value}
+                  onChange={() => setTheme(o.value)}
+                  className="h-5 w-5 accent-teal-600"
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

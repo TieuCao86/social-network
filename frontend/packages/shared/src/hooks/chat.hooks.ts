@@ -11,7 +11,7 @@ import { useEffect } from "react";
 import type { ApiClient } from "../api/api-client";
 import { unwrap, unwrapVoid } from "../api/unwrap";
 import {
-  getOpenConversation,
+  isConversationOpen,
   setPeerTyping,
   subscribeChatSocket,
 } from "../realtime/chatSocket";
@@ -93,7 +93,7 @@ function bumpConversation(qc: QueryClient, m: ChatMessageResponse) {
       lastSenderId: m.senderId,
       lastMessageAt: m.createdAt,
       unreadCount:
-        incoming && getOpenConversation() !== m.conversationId ? target.unreadCount + 1 : target.unreadCount,
+        incoming && !isConversationOpen(m.conversationId) ? target.unreadCount + 1 : target.unreadCount,
     };
     pages[0] = { ...pages[0], items: [updated, ...pages[0].items] };
     return { ...old, pages };

@@ -90,11 +90,17 @@ export function usePeerTyping(conversationId?: string | null): boolean {
 
 // ---------------------------------------------------------------- cuộc trò chuyện đang mở
 
-let openConversationId: string | null = null;
+/** Có thể mở cùng lúc ở trang Tin nhắn và các cửa sổ chat nhỏ nên đếm số chỗ đang mở */
+const openCounts = new Map<string, number>();
 
-/** Trang chat gọi khi mở/đóng 1 cuộc trò chuyện: tin đến ở đó không tăng số chưa đọc */
-export function setOpenConversation(id: string | null) {
-  openConversationId = id;
+/** Gọi khi 1 khung chat hiện ra; trả về hàm gọi khi khung đóng. Tin đến ở khung đang mở không tăng số chưa đọc. */
+export function markConversationOpen(id: string): () => void {
+  openCounts.set(id, (openCounts.get(id) ?? 0) + 1);
+  return () => {
+    const n = (openCounts.get(id) ?? 1) - 1;
+    if (n <= 0) openCounts.delete(id);
+    else openCounts.set(id, n);
+  };
 }
 
-export const getOpenConversation = () => openConversationId;
+export const isConversationOpen = (id: string) => openCounts.has(id);
