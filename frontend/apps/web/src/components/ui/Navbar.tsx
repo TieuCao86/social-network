@@ -14,6 +14,7 @@ import {
   ChevronRight,
   UserPlus,
   ArrowLeft,
+  ShieldCheck,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 
@@ -38,6 +39,7 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
 
   const { data: me } = profile.useMyProfile();
   const logout = auth.useLogout();
+  const { data: account } = auth.useMe();
 
   const displayName = me?.fullName || me?.username || "Người dùng";
 
@@ -101,6 +103,10 @@ export function Navbar({ activeTab, setActiveTab }: NavbarProps) {
   };
 
   const menuItems = [
+    // Chỉ ADMIN thấy mục này
+    ...(account?.role === "ADMIN"
+      ? [{ icon: ShieldCheck, label: "Trang quản trị", onClick: () => go("/admin"), arrow: true }]
+      : []),
     {
       icon: Settings,
       label: "Cài đặt và quyền riêng tư",

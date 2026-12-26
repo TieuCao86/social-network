@@ -1,6 +1,7 @@
 package com.socialnetwork.module.moderation.internal.controller;
 
 import com.socialnetwork.common.response.ApiResponse;
+import com.socialnetwork.module.admin.api.AuditLogApi;
 import com.socialnetwork.common.security.CustomUserDetails;
 import com.socialnetwork.module.moderation.internal.dto.request.ReportStatusUpdateRequest;
 import com.socialnetwork.module.moderation.internal.dto.response.ReportResponse;
@@ -31,6 +32,7 @@ import java.util.UUID;
 public class AdminReportController {
 
     private final ReportService reportService;
+    private final AuditLogApi auditLog;
 
     @Operation(summary = "Danh sách báo cáo theo trạng thái (mặc định: chờ xử lý)")
     @GetMapping
@@ -50,6 +52,9 @@ public class AdminReportController {
             @PathVariable UUID reportId,
             @Valid @RequestBody ReportStatusUpdateRequest request
     ) {
-        return ApiResponse.success(reportService.updateStatus(reportId, admin.getUserId(), request.status()));
+        ReportResponse updated = reportService.updateStatus(reportId, admin.getUserId(), request.status());
+        auditLog.record(admin.getUserId(), "REPORT_STATUS_CHANGED", "REPORT", reportId.toString(),
+                "Đổi trạng thái báo cáo thành " + request.status());
+        return ApiResponse.success(updated);
     }
 }

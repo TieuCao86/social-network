@@ -97,3 +97,21 @@ html.dark body { background: #18191a; color: #e4e6eb; }
 .dark .shadow-sm, .dark .shadow-\[0_1px_2px_rgba\(0\,0\,0\,0\.2\)\] { box-shadow: 0 1px 2px rgba(0,0,0,0.5); }
 /* Hình nền ô ảnh xương (skeleton) */
 .dark .animate-pulse.bg-gray-200, .dark .animate-pulse.bg-gray-100 { background-color: #3a3b3c; }
+
+/* Màu biểu đồ trang quản trị (đã kiểm tra phân biệt được với người mù màu, cả sáng lẫn tối) */
+:root {
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --viz-3: #00b894;
+  --viz-grid: #eceef1;
+  --viz-axis: #6b7280;
+  --viz-surface: #ffffff;
+}
+html.dark {
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-3: #00a888;
+  --viz-grid: #3a3b3c;
+  --viz-axis: #a8abaf;
+  --viz-surface: #242526;
+}

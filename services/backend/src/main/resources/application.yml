@@ -36,3 +36,11 @@ app:
         from: ${MAIL_FROM:no-reply@socialnetwork.local}
     otp:
         secret: ${OTP_SECRET}
+    admin:
+        # Email (cach nhau dau phay) duoc nang len ADMIN luc khoi dong
+        emails: ${ADMIN_EMAILS:}
+    monitoring:
+        # Thu thap so lieu hieu nang cho trang quan tri (ghi DB moi gio)
+        enabled: ${MONITORING_ENABLED:true}
+        # Request cham hon ngan nay ms duoc luu lai de truy vet
+        slow-ms: 1500

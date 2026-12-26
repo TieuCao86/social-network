@@ -56,3 +56,7 @@ export * from "./realtime/chatSocket";
 export * from "./types/story";
 export * from "./services/story.service";
 export * from "./hooks/story.hooks";
+
+export * from "./types/admin";
+export * from "./services/admin.service";
+export * from "./hooks/admin.hooks";

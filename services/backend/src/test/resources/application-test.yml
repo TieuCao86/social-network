@@ -51,6 +51,8 @@ app:
     same-site: Lax
   rate-limit:
     enabled: false
+  monitoring:
+    enabled: false
 
 logging:
   level:

@@ -79,6 +79,11 @@ const GroupsPage = lazyPage(() => import("./pages/GroupsPage"), "GroupsPage");
 const GamesPage = lazyPage(() => import("./pages/GamesPage"), "GamesPage");
 const MessagesPage = lazyPage(() => import("./pages/MessagesPage"), "MessagesPage");
 const SavedPostsPage = lazyPage(() => import("./pages/SavedPostsPage"), "SavedPostsPage");
+const AdminLayout = lazyPage(() => import("./pages/admin/AdminLayout"), "AdminLayout");
+const AdminOverviewPage = lazyPage(() => import("./pages/admin/AdminOverviewPage"), "AdminOverviewPage");
+const AdminPerformancePage = lazyPage(() => import("./pages/admin/AdminPerformancePage"), "AdminPerformancePage");
+const AdminReportsPage = lazyPage(() => import("./pages/admin/AdminReportsPage"), "AdminReportsPage");
+const AdminAuditPage = lazyPage(() => import("./pages/admin/AdminAuditPage"), "AdminAuditPage");
 const ForgotPasswordPage = lazyPage(
   () => import("./pages/ForgotPasswordPage"),
   "ForgotPasswordPage",
@@ -146,6 +151,12 @@ function App() {
           <Route path="/messages" element={<MessagesPage />} />
           <Route path="/messages/:conversationId" element={<MessagesPage />} />
           <Route path="/saved" element={<SavedPostsPage />} />
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route index element={<AdminOverviewPage />} />
+            <Route path="performance" element={<AdminPerformancePage />} />
+            <Route path="reports" element={<AdminReportsPage />} />
+            <Route path="audit" element={<AdminAuditPage />} />
+          </Route>
 
           {/* Đường dẫn lạ → trang chủ */}
           <Route path="*" element={<Navigate to="/home" replace />} />
