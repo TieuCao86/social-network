@@ -12,6 +12,8 @@ const VERB: Record<NotificationType, string> = {
   COMMENT_REPLY: "đã trả lời bình luận của bạn.",
   FRIEND_POST: "vừa đăng một bài viết mới.",
   NEW_MESSAGE: "đã gửi cho bạn một tin nhắn.",
+  MENTION: "đã nhắc đến bạn.",
+  POST_SHARED: "đã chia sẻ bài viết của bạn.",
 };
 
 /** Bấm vào thông báo thì đi đâu */

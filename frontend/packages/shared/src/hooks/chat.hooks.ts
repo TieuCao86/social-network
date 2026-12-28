@@ -16,6 +16,8 @@ import {
   subscribeChatSocket,
 } from "../realtime/chatSocket";
 import { createChatService } from "../services/chat.service";
+import { createFileService } from "../services/file.service";
+import type { UploadInput } from "../types";
 import type { CursorPage } from "../types/api";
 import type { ChatMessageResponse, ConversationResponse } from "../types/chat";
 
@@ -25,7 +27,12 @@ export const chatKeys = {
   conversation: (id: string) => [...chatKeys.all, "conversation", id] as const,
   messages: (id: string) => [...chatKeys.all, "messages", id] as const,
   unread: () => [...chatKeys.all, "unread"] as const,
+  presence: (ids: string[]) => [...chatKeys.all, "presence", [...ids].sort().join(",")] as const,
 };
+
+/** Dòng xem trước của tin trong danh sách hội thoại */
+const previewOf = (m: ChatMessageResponse) =>
+  m.recalled ? "Tin nhắn đã được thu hồi" : m.content ? (m.content.length > 120 ? `${m.content.slice(0, 120)}…` : m.content) : "📷 Ảnh";
 
 type ConversationPages = InfiniteData<CursorPage<ConversationResponse>>;
 type MessagePages = InfiniteData<CursorPage<ChatMessageResponse>>;
@@ -68,6 +75,17 @@ function insertMessage(qc: QueryClient, m: ChatMessageResponse, replaceTempId?: 
   });
 }
 
+/** Sửa 1 tin trong cache (vd. thu hồi) */
+function patchMessage(qc: QueryClient, conversationId: string, messageId: string, patch: (m: ChatMessageResponse) => ChatMessageResponse) {
+  qc.setQueryData<MessagePages>(chatKeys.messages(conversationId), (old) =>
+    old
+      ? { ...old, pages: old.pages.map((p) => ({ ...p, items: p.items.map((m) => (m.messageId === messageId ? patch(m) : m)) })) }
+      : old,
+  );
+}
+
+const recalledPatch = (m: ChatMessageResponse): ChatMessageResponse => ({ ...m, recalled: true, content: null, imageUrl: null });
+
 /** Đưa cuộc trò chuyện lên đầu với tin cuối mới */
 function bumpConversation(qc: QueryClient, m: ChatMessageResponse) {
   let found = false;
@@ -89,7 +107,7 @@ function bumpConversation(qc: QueryClient, m: ChatMessageResponse) {
     const incoming = m.senderId === target.peer.userId;
     const updated: ConversationResponse = {
       ...target,
-      lastMessagePreview: m.content.length > 120 ? `${m.content.slice(0, 120)}…` : m.content,
+      lastMessagePreview: previewOf(m),
       lastSenderId: m.senderId,
       lastMessageAt: m.createdAt,
       unreadCount:
@@ -105,6 +123,7 @@ function bumpConversation(qc: QueryClient, m: ChatMessageResponse) {
 
 export const createChatHooks = (client: ApiClient) => {
   const service = createChatService(client);
+  const fileService = createFileService(client);
 
   const useConversations = (size = 20) =>
     useInfiniteQuery({
@@ -147,18 +166,21 @@ export const createChatHooks = (client: ApiClient) => {
     });
   };
 
-  /** Gửi tin: hiện ngay bản tạm, có id thật thì thay */
+  /** Gửi tin (chữ và/hoặc 1 ảnh): hiện ngay bản tạm, có id thật thì thay */
   const useSendMessage = (conversationId: string, myId: string) => {
     const qc = useQueryClient();
     return useMutation({
-      mutationFn: ({ content }: { content: string; tempId: string }) =>
-        unwrap(service.send(conversationId, content), "Không gửi được tin nhắn"),
-      onMutate: ({ content, tempId }) => {
+      mutationFn: async ({ content, file }: { content: string; tempId: string; file?: UploadInput; previewUrl?: string }) => {
+        const fileId = file ? (await fileService.upload(file)).fileId : undefined;
+        return unwrap(service.send(conversationId, content || null, fileId), "Không gửi được tin nhắn");
+      },
+      onMutate: ({ content, tempId, previewUrl }) => {
         insertMessage(qc, {
           messageId: tempId,
           conversationId,
           senderId: myId,
-          content,
+          content: content || null,
+          imageUrl: previewUrl ?? null,
           createdAt: new Date().toISOString(),
         });
       },
@@ -178,6 +200,27 @@ export const createChatHooks = (client: ApiClient) => {
       },
     });
   };
+
+  /** Thu hồi tin của mình (ẩn ngay, lỗi thì tải lại) */
+  const useRecallMessage = (conversationId: string) => {
+    const qc = useQueryClient();
+    return useMutation({
+      mutationFn: (messageId: string) => unwrapVoid(service.recall(messageId), "Không thu hồi được tin nhắn"),
+      onMutate: (messageId) => patchMessage(qc, conversationId, messageId, recalledPatch),
+      onError: () => qc.invalidateQueries({ queryKey: chatKeys.messages(conversationId) }),
+      onSettled: () => qc.invalidateQueries({ queryKey: chatKeys.conversations() }),
+    });
+  };
+
+  /** Ai đang hoạt động (làm mới mỗi phút) */
+  const usePresence = (userIds: string[]) =>
+    useQuery({
+      queryKey: chatKeys.presence(userIds),
+      queryFn: () => unwrap(service.presence(userIds)),
+      enabled: userIds.length > 0,
+      refetchInterval: 60_000,
+      staleTime: 30_000,
+    });
 
   const useMarkRead = () => {
     const qc = useQueryClient();
@@ -214,6 +257,10 @@ export const createChatHooks = (client: ApiClient) => {
             case "TYPING":
               setPeerTyping(e.conversationId, e.typing);
               break;
+            case "RECALL":
+              patchMessage(qc, e.conversationId, e.messageId, recalledPatch);
+              qc.invalidateQueries({ queryKey: chatKeys.conversations() });
+              break;
           }
         }),
       [qc],
@@ -227,6 +274,8 @@ export const createChatHooks = (client: ApiClient) => {
     useChatUnreadCount,
     useOpenConversation,
     useSendMessage,
+    useRecallMessage,
+    usePresence,
     useMarkRead,
     useChatRealtime,
   };

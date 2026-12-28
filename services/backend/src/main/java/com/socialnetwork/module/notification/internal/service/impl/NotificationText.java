@@ -19,6 +19,8 @@ final class NotificationText {
             case COMMENT_REPLY -> who + " đã trả lời bình luận của bạn.";
             case FRIEND_POST -> who + " vừa đăng một bài viết mới.";
             case NEW_MESSAGE -> who + " đã gửi cho bạn một tin nhắn.";
+            case MENTION -> who + " đã nhắc đến bạn.";
+            case POST_SHARED -> who + " đã chia sẻ bài viết của bạn.";
         };
     }
 }

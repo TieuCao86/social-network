@@ -6,6 +6,9 @@ import { timeLabel } from "./format";
 const ACTIONS: Record<string, string> = {
   REPORT_STATUS_CHANGED: "Đổi trạng thái báo cáo",
   ROLE_GRANTED_BY_CONFIG: "Cấp quyền admin (ADMIN_EMAILS)",
+  USER_BANNED: "Khoá tài khoản",
+  USER_UNBANNED: "Mở khoá tài khoản",
+  USER_ROLE_CHANGED: "Đổi vai trò",
 };
 
 export function AdminAuditPage() {

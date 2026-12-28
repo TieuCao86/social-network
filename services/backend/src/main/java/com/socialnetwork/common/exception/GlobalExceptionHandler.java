@@ -43,9 +43,14 @@ public class GlobalExceptionHandler {
                 errorCode.getMessage()
         );
 
+        // BusinessException(code, "thông báo riêng") → trả đúng thông báo riêng đó
+        String message = exception.getMessage();
+        ApiResponse<Void> body = message == null || message.equals(errorCode.getMessage())
+                ? ApiResponse.<Void>error(errorCode)
+                : ApiResponse.<Void>error(errorCode, message);
         return ResponseEntity
                 .status(errorCode.getHttpStatus())
-                .body(ApiResponse.error(errorCode));
+                .body(body);
     }
 
     // =======================================================

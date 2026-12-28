@@ -6,7 +6,10 @@ import com.socialnetwork.common.pagination.CursorPage;
 import com.socialnetwork.common.pagination.TimeIdCursor;
 import com.socialnetwork.module.file.api.FileInfo;
 import com.socialnetwork.module.file.api.FileQueryApi;
+import com.socialnetwork.common.event.UsersMentioned;
+import com.socialnetwork.common.text.MentionParser;
 import com.socialnetwork.module.post.api.ReactionType;
+import com.socialnetwork.module.post.api.event.PostShared;
 import com.socialnetwork.module.post.internal.dto.request.PostCreateRequest;
 import com.socialnetwork.module.post.internal.dto.request.PostMediaRequest;
 import com.socialnetwork.module.post.internal.dto.request.PostUpdateRequest;
@@ -26,6 +29,7 @@ import com.socialnetwork.module.relationship.api.GraphQueryApi;
 import com.socialnetwork.module.user.api.UserQueryApi;
 import com.socialnetwork.module.user.api.UserSummary;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
@@ -63,6 +67,7 @@ public class PostServiceImpl implements PostService {
 
     private final PostMapper postMapper;
     private final PostAccessPolicy postAccessPolicy;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** Danh sách rỗng trong "IN ()" gây lỗi SQL → thay bằng 1 id không tồn tại. */
     private static Collection<UUID> orNil(Collection<UUID> ids) {
@@ -85,7 +90,22 @@ public class PostServiceImpl implements PostService {
 
         boolean hasContent = request.getContent() != null && !request.getContent().isBlank();
 
-        if (!hasContent && media.isEmpty()) {
+        // Chia sẻ: chỉ bài công khai (hoặc bài của chính mình); chia sẻ lại bài chia sẻ thì trỏ về bài gốc
+        Post original = null;
+        if (request.getSharedPostId() != null) {
+            if (!media.isEmpty()) {
+                throw new BusinessException(ErrorCode.INVALID_REQUEST);
+            }
+            original = postAccessPolicy.requireViewablePost(authorId, request.getSharedPostId());
+            if (original.getSharedPostId() != null) {
+                original = postAccessPolicy.requireViewablePost(authorId, original.getSharedPostId());
+            }
+            if (original.getVisibility() != PostVisibility.PUBLIC && !original.getAuthorId().equals(authorId)) {
+                throw new BusinessException(ErrorCode.POST_SHARE_NOT_ALLOWED);
+            }
+        }
+
+        if (!hasContent && media.isEmpty() && original == null) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
 
@@ -99,7 +119,19 @@ public class PostServiceImpl implements PostService {
                 .status(PostStatus.ACTIVE)
                 .commentCount(0L)
                 .reactionCount(0L)
+                .sharedPostId(original == null ? null : original.getId())
                 .build());
+
+        if (original != null) {
+            original.setShareCount(original.getShareCount() + 1);
+            postRepository.save(original);
+            eventPublisher.publishEvent(new PostShared(original.getId(), original.getAuthorId(), authorId, savedPost.getId()));
+        }
+
+        Set<String> mentioned = MentionParser.extract(savedPost.getContent());
+        if (!mentioned.isEmpty()) {
+            eventPublisher.publishEvent(new UsersMentioned(authorId, savedPost.getId(), null, mentioned));
+        }
 
         if (!media.isEmpty()) {
             postMediaRepository.saveAll(IntStream.range(0, media.size())
@@ -404,9 +436,18 @@ public class PostServiceImpl implements PostService {
                                 .map(c -> c.getId().getType())
                                 .toList())));
 
+        // Bài gốc của các bài chia sẻ (1 lần query cho cả trang, không lồng tiếp)
+        Map<UUID, PostResponse> originals = buildSharedOriginals(posts, me);
+
         return posts.stream().map(post -> {
             PostResponse r = postMapper.toResponse(
                     post, mediaMap.getOrDefault(post.getId(), List.of()));
+
+            if (post.getSharedPostId() != null) {
+                PostResponse o = originals.get(post.getSharedPostId());
+                r.setSharedPost(o);
+                r.setSharedPostUnavailable(o == null);
+            }
 
             r.setSavedByMe(savedIds.contains(post.getId()));
 
@@ -429,5 +470,18 @@ public class PostServiceImpl implements PostService {
             r.setTopReactions(topMap.getOrDefault(post.getId(), List.of()));
             return r;
         }).toList();
+    }
+
+    private Map<UUID, PostResponse> buildSharedOriginals(List<Post> posts, UUID me) {
+        List<UUID> ids = posts.stream().map(Post::getSharedPostId).filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        List<Post> visible = postRepository.findAllById(ids).stream()
+                .filter(p -> p.getStatus() == PostStatus.ACTIVE && postAccessPolicy.canView(me, p))
+                .toList();
+        // Bài gốc không bao giờ là bài chia sẻ (đã trỏ về gốc lúc tạo) nên không đệ quy vô hạn
+        return buildResponses(visible, me).stream()
+                .collect(Collectors.toMap(PostResponse::getPostId, r -> r, (a, b) -> a));
     }
 }

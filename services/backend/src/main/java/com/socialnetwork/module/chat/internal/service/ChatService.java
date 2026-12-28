@@ -17,7 +17,13 @@ public interface ChatService {
 
     CursorPage<MessageResponse> getMessages(UUID me, UUID conversationId, String cursor, int size);
 
-    MessageResponse sendMessage(UUID me, UUID conversationId, String content);
+    MessageResponse sendMessage(UUID me, UUID conversationId, String content, java.util.UUID fileId);
+
+    /** Người gửi thu hồi tin (nội dung và ảnh bị ẩn với cả hai bên) */
+    void recall(UUID me, UUID messageId);
+
+    /** Trạng thái hoạt động của những người mình đã có cuộc trò chuyện */
+    java.util.List<com.socialnetwork.module.chat.internal.dto.response.PresenceResponse> presence(UUID me, java.util.List<UUID> userIds);
 
     void markRead(UUID me, UUID conversationId);
 

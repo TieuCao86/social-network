@@ -17,6 +17,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByUsername(String username);
 
+    @Query("SELECT u FROM User u WHERE LOWER(u.username) IN :usernames")
+    java.util.List<User> findByUsernamesLower(@Param("usernames") Collection<String> usernames);
+
+    Optional<User> findByUsernameIgnoreCase(String username);
+
     Optional<User> findByEmail(String email);
 
     Optional<User> findByPhone(String phone);

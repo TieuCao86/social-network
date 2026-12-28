@@ -3,11 +3,13 @@ import { useLocation } from "react-router-dom";
 import { auth, chat } from "../../api/client";
 import { Avatar } from "../ui/Avatar";
 import { ChatThread } from "./ChatThread";
+import { PresenceDot } from "./presence";
 import { closeChatWindow, minimizeChatWindow, openChatWindow, useChatWindows } from "./chatWindows";
 
 function Bubble({ conversationId }: { conversationId: string }) {
   const { data: c } = chat.useConversation(conversationId);
   const name = c?.peer.fullName || c?.peer.username || "Người dùng";
+  const { data: presence } = chat.usePresence(c ? [c.peer.userId] : []);
   return (
     <div className="group relative">
       <button
@@ -18,6 +20,7 @@ function Bubble({ conversationId }: { conversationId: string }) {
         className="relative block rounded-full shadow-lg ring-2 ring-white"
       >
         <Avatar path={c?.peer.avatarUrl} name={name} size={48} />
+        <PresenceDot online={presence?.[0]?.online} />
         {!!c?.unreadCount && (
           <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">
             {c.unreadCount}

@@ -142,3 +142,32 @@ export interface AdminReport {
   createdAt: string;
   handledAt: string | null;
 }
+
+export type AdminUserStatus = "ACTIVE" | "INACTIVE" | "BANNED";
+export type AdminUserRole = "USER" | "MODERATOR" | "ADMIN";
+
+export interface AdminUserRow {
+  userId: string;
+  username: string;
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  role: AdminUserRole;
+  status: AdminUserStatus;
+  emailVerified: boolean;
+  bannedUntil: string | null;
+  banReason: string | null;
+  createdAt: string;
+  avatarUrl: string | null;
+}
+
+export interface AdminUserDetail {
+  user: AdminUserRow;
+  posts: number;
+  comments: number;
+  messagesSent: number;
+  friends: number;
+  reportsAgainst: number;
+  reportsOpenAgainst: number;
+  lastActiveDay: string | null;
+}

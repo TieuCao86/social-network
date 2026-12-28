@@ -14,6 +14,7 @@ import {
 
 import { auth, chat } from "../../api/client";
 import { Avatar } from "../ui/Avatar";
+import { PresenceDot, presenceMap } from "./presence";
 import { toast } from "../ui/toast";
 import { openChatWindow } from "./chatWindows";
 
@@ -28,7 +29,7 @@ const useOpenChat = () => {
   };
 };
 
-function Row({ c, myId, onPick }: { c: ConversationResponse; myId?: string; onPick: () => void }) {
+function Row({ c, myId, onPick, online }: { c: ConversationResponse; myId?: string; onPick: () => void; online?: boolean }) {
   const typing = usePeerTyping(c.conversationId);
   const unread = c.unreadCount > 0;
   return (
@@ -37,7 +38,10 @@ function Row({ c, myId, onPick }: { c: ConversationResponse; myId?: string; onPi
       onClick={onPick}
       className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition hover:bg-gray-100"
     >
-      <Avatar path={c.peer.avatarUrl} name={nameOf(c)} size={56} />
+      <span className="relative shrink-0">
+        <Avatar path={c.peer.avatarUrl} name={nameOf(c)} size={56} />
+        <PresenceDot online={online} size={14} />
+      </span>
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-[15px] text-gray-900 ${unread ? "font-bold" : "font-medium"}`}>{nameOf(c)}</span>
         <span className={`flex gap-1 text-[13px] ${unread ? "font-semibold text-gray-900" : "text-gray-500"}`}>
@@ -136,6 +140,11 @@ export function MessengerButton() {
   const { data: me } = auth.useMe();
   const q = chat.useConversations();
   const openChat = useOpenChat();
+  const peerIds = useMemo(
+    () => (open ? (q.data?.pages.flatMap((p) => p.items) ?? []).slice(0, 50).map((c) => c.peer.userId) : []),
+    [open, q.data],
+  );
+  const presence = presenceMap(chat.usePresence(peerIds).data);
   const loadMoreRef = useInfiniteScroll({
     hasNextPage: !!q.hasNextPage,
     isFetchingNextPage: q.isFetchingNextPage,
@@ -233,7 +242,7 @@ export function MessengerButton() {
                   </p>
                 )}
                 {items.map((c) => (
-                  <Row key={c.conversationId} c={c} myId={me?.userId} onPick={() => pick(c.conversationId)} />
+                  <Row key={c.conversationId} c={c} myId={me?.userId} onPick={() => pick(c.conversationId)} online={presence.get(c.peer.userId)?.online} />
                 ))}
                 <div ref={loadMoreRef} className="h-2" />
               </div>

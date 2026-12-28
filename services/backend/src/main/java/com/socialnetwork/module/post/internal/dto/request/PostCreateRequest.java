@@ -20,4 +20,7 @@ public class PostCreateRequest {
 
     @Valid
     private List<PostMediaRequest> mediaList;
+
+    /** Chia sẻ bài này (nội dung và ảnh khi đó là tuỳ chọn) */
+    private java.util.UUID sharedPostId;
 }

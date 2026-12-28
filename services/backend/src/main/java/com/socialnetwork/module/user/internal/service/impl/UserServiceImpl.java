@@ -157,6 +157,8 @@ public class UserServiceImpl implements UserService {
         Set<UUID> excludedUserIds =
                 new HashSet<>(relationshipStatusLookup.blockedUserIds(currentUserId));
         excludedUserIds.add(currentUserId);
+        // Người tắt "Cho phép tìm kiếm tôi" không xuất hiện trong kết quả
+        excludedUserIds.addAll(userSettingRepository.findUserIdsHiddenFromSearch());
 
         return userRepository
                 .searchUsers(excludedUserIds, searchKeyword, pageable)
@@ -293,6 +295,14 @@ public class UserServiceImpl implements UserService {
         if (r.allowTagging() != null)   s.setAllowTagging(r.allowTagging());
         if (r.language() != null)       s.setLanguage(r.language());
         if (r.theme() != null)          s.setTheme(r.theme());
+        if (r.messagePrivacy() != null) s.setMessagePrivacy(r.messagePrivacy());
+        if (r.searchable() != null)     s.setSearchable(r.searchable());
+        if (r.notifyReactions() != null)      s.setNotifyReactions(r.notifyReactions());
+        if (r.notifyComments() != null)       s.setNotifyComments(r.notifyComments());
+        if (r.notifyFriendRequests() != null) s.setNotifyFriendRequests(r.notifyFriendRequests());
+        if (r.notifyFollowers() != null)      s.setNotifyFollowers(r.notifyFollowers());
+        if (r.notifyMentions() != null)       s.setNotifyMentions(r.notifyMentions());
+        if (r.notifyShares() != null)         s.setNotifyShares(r.notifyShares());
 
         return toSettingResponse(userSettingRepository.save(s));
     }
@@ -306,6 +316,9 @@ public class UserServiceImpl implements UserService {
 
     private UserSettingResponse toSettingResponse(UserSetting s) {
         return new UserSettingResponse(
-                s.isPrivateAccount(), s.isAllowTagging(), s.getLanguage(), s.getTheme());
+                s.isPrivateAccount(), s.isAllowTagging(), s.getLanguage(), s.getTheme(),
+                s.getMessagePrivacy(), s.isSearchable(),
+                s.isNotifyReactions(), s.isNotifyComments(), s.isNotifyFriendRequests(),
+                s.isNotifyFollowers(), s.isNotifyMentions(), s.isNotifyShares());
     }
 }

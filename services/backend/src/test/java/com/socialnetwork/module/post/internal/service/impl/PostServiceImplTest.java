@@ -1,5 +1,6 @@
 package com.socialnetwork.module.post.internal.service.impl;
 
+import org.springframework.context.ApplicationEventPublisher;
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.common.pagination.CursorPage;
@@ -56,6 +57,7 @@ class PostServiceImplTest {
     @Mock private PostMapper postMapper;
     @Mock private PostAccessPolicy postAccessPolicy;
     @Mock private SavedPostRepository savedPostRepository;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks private PostServiceImpl postService;
 

@@ -6,6 +6,7 @@ import { comment as commentHooks } from "../../api/client";
 import type { CommentResponse } from "@social/shared";
 
 import { CommentItem } from "./CommentItem";
+import { MentionInput } from "../text/MentionInput";
 
 interface CommentSectionProps {
   postId: string;
@@ -61,10 +62,9 @@ export function CommentSection({ postId, commentCount }: CommentSectionProps) {
       </div>
 
       <div className="flex gap-3 mb-6">
-        <input
-          type="text"
+        <MentionInput
           value={content}
-          onChange={(e) => setContent(e.target.value)}
+          onValueChange={setContent}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               handleSubmit();
@@ -73,7 +73,7 @@ export function CommentSection({ postId, commentCount }: CommentSectionProps) {
           placeholder="Viết bình luận..."
           maxLength={5000}
           disabled={createComment.isPending}
-          className="flex-1 rounded-full border border-gray-300 bg-gray-50 px-4 py-2.5 text-sm outline-none focus:border-gray-500 focus:bg-white transition-colors"
+          className="w-full rounded-full border border-gray-300 bg-gray-50 px-4 py-2.5 text-sm outline-none focus:border-gray-500 focus:bg-white transition-colors"
         />
 
         <button

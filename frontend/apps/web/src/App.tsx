@@ -13,6 +13,7 @@ import { RealtimeBridge } from "./components/notification/RealtimeBridge";
 import { Toaster } from "./components/ui/toast";
 import { useApplyTheme } from "./theme";
 import { ChatDock } from "./components/chat/ChatDock";
+import { EmailVerificationBanner } from "./components/account/EmailVerification";
 
 // ============================================================
 // Tải trang theo nhu cầu: Login + Home nằm sẵn trong file chính (trang mở đầu tiên),
@@ -84,6 +85,8 @@ const AdminOverviewPage = lazyPage(() => import("./pages/admin/AdminOverviewPage
 const AdminPerformancePage = lazyPage(() => import("./pages/admin/AdminPerformancePage"), "AdminPerformancePage");
 const AdminReportsPage = lazyPage(() => import("./pages/admin/AdminReportsPage"), "AdminReportsPage");
 const AdminAuditPage = lazyPage(() => import("./pages/admin/AdminAuditPage"), "AdminAuditPage");
+const AdminUsersPage = lazyPage(() => import("./pages/admin/AdminUsersPage"), "AdminUsersPage");
+const UsernameRedirectPage = lazyPage(() => import("./pages/UsernameRedirectPage"), "UsernameRedirectPage");
 const ForgotPasswordPage = lazyPage(
   () => import("./pages/ForgotPasswordPage"),
   "ForgotPasswordPage",
@@ -112,6 +115,7 @@ function RealtimeGate() {
   useApplyTheme(!isPublic);
   return isPublic ? null : (
     <>
+      <EmailVerificationBanner />
       <RealtimeBridge />
       <ChatDock />
     </>
@@ -135,6 +139,7 @@ function App() {
           <Route path="/home" element={<HomePage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/profile/:userId" element={<ProfilePage />} />
+          <Route path="/u/:username" element={<UsernameRedirectPage />} />
           <Route path="/friends" element={<FriendsPage />} />
           <Route path="/friends/:tab" element={<FriendsPage />} />
           <Route path="/posts/:id" element={<PostDetailPage />} />
@@ -155,6 +160,7 @@ function App() {
             <Route index element={<AdminOverviewPage />} />
             <Route path="performance" element={<AdminPerformancePage />} />
             <Route path="reports" element={<AdminReportsPage />} />
+            <Route path="users" element={<AdminUsersPage />} />
             <Route path="audit" element={<AdminAuditPage />} />
           </Route>
 

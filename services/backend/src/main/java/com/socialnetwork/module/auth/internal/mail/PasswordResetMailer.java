@@ -21,6 +21,7 @@ import org.springframework.web.util.HtmlUtils;
 public class PasswordResetMailer {
 
     static final String SUBJECT = "Mã đặt lại mật khẩu ConnectHub";
+    static final String VERIFY_SUBJECT = "Mã xác minh email ConnectHub";
 
     private final JavaMailSender mailSender;
     private final BrevoMailClient brevo;
@@ -33,27 +34,42 @@ public class PasswordResetMailer {
 
     @Async
     public void sendOtp(String to, String otp, long ttlMinutes) {
-        String text = textBody(otp, ttlMinutes);
+        send(to, SUBJECT, htmlBody(otp, ttlMinutes), textBody(otp, ttlMinutes), otp, ttlMinutes);
+    }
+
+    /** Mã xác minh email lúc đăng ký (cùng cách gửi với mã đặt lại mật khẩu) */
+    @Async
+    public void sendEmailVerification(String to, String code, long ttlMinutes) {
+        String text = "Mã xác minh email ConnectHub của bạn là: " + code
+                + "\nMã có hiệu lực trong " + ttlMinutes + " phút."
+                + "\nNếu bạn không đăng ký ConnectHub, hãy bỏ qua email này.";
+        String html = htmlBody(code, ttlMinutes)
+                .replace("Dùng mã dưới đây để đặt lại mật khẩu:", "Dùng mã dưới đây để xác minh email của bạn:")
+                .replace("Nếu bạn không yêu cầu, hãy bỏ qua email này. Mật khẩu của bạn vẫn giữ nguyên.",
+                        "Nếu bạn không đăng ký ConnectHub, hãy bỏ qua email này.");
+        send(to, VERIFY_SUBJECT, html, text, code, ttlMinutes);
+    }
+
+    private void send(String to, String subject, String html, String text, String code, long ttlMinutes) {
         try {
             if (brevo.isConfigured()) {
-                brevo.send(to, SUBJECT, htmlBody(otp, ttlMinutes), text);
+                brevo.send(to, subject, html, text);
                 return;
             }
             if (smtpEnabled) {
                 SimpleMailMessage message = new SimpleMailMessage();
                 message.setFrom(from);
                 message.setTo(to);
-                message.setSubject(SUBJECT);
+                message.setSubject(subject);
                 message.setText(text);
                 mailSender.send(message);
                 return;
             }
-            // CHỈ DÙNG Ở DEV: in OTP ra console thay vì gửi mail
-            log.warn("[DEV] Mail đang tắt. OTP đặt lại mật khẩu của {} là: {} (hiệu lực {} phút)",
-                    to, otp, ttlMinutes);
+            // CHỈ DÙNG Ở DEV: in mã ra console thay vì gửi mail
+            log.warn("[DEV] Mail đang tắt. Mã \"{}\" của {} là: {} (hiệu lực {} phút)", subject, to, code, ttlMinutes);
         } catch (Exception ex) {
-            // Không ném lỗi ra ngoài (để không lộ email có tồn tại) và KHÔNG log OTP
-            log.error("Gửi OTP thất bại: {}", ex.getMessage());
+            // Không ném lỗi ra ngoài và KHÔNG log mã
+            log.error("Gửi mail \"{}\" thất bại: {}", subject, ex.getMessage());
         }
     }
 

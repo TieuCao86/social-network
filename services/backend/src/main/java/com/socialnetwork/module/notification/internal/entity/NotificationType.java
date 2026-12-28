@@ -8,7 +8,22 @@ public enum NotificationType {
     POST_COMMENT,     // referenceId = bài viết (gom)
     COMMENT_REPLY,    // referenceId = bài viết
     FRIEND_POST,
-    NEW_MESSAGE;
+    NEW_MESSAGE,
+    MENTION,          // referenceId = bài viết có nhắc tới mình
+    POST_SHARED;      // referenceId = bài chia sẻ mới
+
+    /** Nhóm trong Cài đặt → Thông báo (null: không tắt được) */
+    public com.socialnetwork.module.user.api.NotificationCategory category() {
+        return switch (this) {
+            case POST_REACTION -> com.socialnetwork.module.user.api.NotificationCategory.REACTIONS;
+            case POST_COMMENT, COMMENT_REPLY -> com.socialnetwork.module.user.api.NotificationCategory.COMMENTS;
+            case FRIEND_REQUEST, FRIEND_ACCEPTED -> com.socialnetwork.module.user.api.NotificationCategory.FRIEND_REQUESTS;
+            case NEW_FOLLOWER -> com.socialnetwork.module.user.api.NotificationCategory.FOLLOWERS;
+            case MENTION -> com.socialnetwork.module.user.api.NotificationCategory.MENTIONS;
+            case POST_SHARED -> com.socialnetwork.module.user.api.NotificationCategory.SHARES;
+            case FRIEND_POST, NEW_MESSAGE -> null;
+        };
+    }
 
     /** Nhiều người cùng tác động lên 1 bài thì gom thành 1 thông báo */
     public boolean groupable() {

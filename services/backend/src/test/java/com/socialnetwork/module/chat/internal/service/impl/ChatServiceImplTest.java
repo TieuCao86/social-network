@@ -1,5 +1,7 @@
 package com.socialnetwork.module.chat.internal.service.impl;
 
+import com.socialnetwork.module.user.api.UserAccountStateApi;
+import com.socialnetwork.module.chat.internal.presence.PresenceTracker;
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.module.chat.internal.dto.response.ChatSocketMessage;
@@ -12,6 +14,7 @@ import com.socialnetwork.module.chat.internal.repository.ConversationRepository;
 import com.socialnetwork.module.file.api.FileQueryApi;
 import com.socialnetwork.module.relationship.api.GraphQueryApi;
 import com.socialnetwork.module.user.api.UserQueryApi;
+import com.socialnetwork.module.user.api.UserPrivacy;
 import com.socialnetwork.module.user.api.UserSummary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,6 +43,8 @@ class ChatServiceImplTest {
     @Mock GraphQueryApi graphQueryApi;
     @Mock FileQueryApi fileQueryApi;
     @Mock ChatDispatcher dispatcher;
+    @Mock UserAccountStateApi accountState;
+    @Mock PresenceTracker presence;
 
     @InjectMocks ChatServiceImpl service;
 
@@ -114,7 +119,7 @@ class ChatServiceImplTest {
             return m;
         });
 
-        MessageResponse res = service.sendMessage(me, c.getId(), "  chào bạn  ");
+        MessageResponse res = service.sendMessage(me, c.getId(), "  chào bạn  ", null);
 
         assertThat(res.content()).isEqualTo("chào bạn");
         assertThat(c.getLastMessageAt()).isEqualTo(now);
@@ -160,5 +165,54 @@ class ChatServiceImplTest {
         service.typing(me, c.getId(), true);
 
         verifyNoInteractions(dispatcher);
+    }
+
+    @Test
+    void send_rejectsWhenPeerOnlyAcceptsFriends() {
+        Conversation c = conversation();
+        when(conversationRepository.findById(c.getId())).thenReturn(Optional.of(c));
+        when(graphQueryApi.findBlockedUserIds(me)).thenReturn(Set.of());
+        when(accountState.findPrivacy(other)).thenReturn(new UserPrivacy("FRIENDS", true, true));
+        when(graphQueryApi.findFriendIds(other)).thenReturn(java.util.List.of());
+
+        assertThatThrownBy(() -> service.sendMessage(me, c.getId(), "hi", null))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.CHAT_NOT_ALLOWED);
+        verify(messageRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void send_rejectsEmptyMessage() {
+        Conversation c = conversation();
+        when(conversationRepository.findById(c.getId())).thenReturn(Optional.of(c));
+        when(graphQueryApi.findBlockedUserIds(me)).thenReturn(Set.of());
+
+        assertThatThrownBy(() -> service.sendMessage(me, c.getId(), "   ", null))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.CHAT_MESSAGE_EMPTY);
+    }
+
+    @Test
+    void recall_onlySenderAndUpdatesPreview() {
+        Conversation c = conversation();
+        Instant t = Instant.now();
+        c.setLastMessageAt(t);
+        c.setLastSenderId(me);
+        ChatMessage m = ChatMessage.builder().conversationId(c.getId()).senderId(me).content("oops").build();
+        m.setId(UUID.randomUUID());
+        m.setCreatedAt(t);
+        when(messageRepository.findById(m.getId())).thenReturn(Optional.of(m));
+        when(conversationRepository.findById(c.getId())).thenReturn(Optional.of(c));
+
+        service.recall(me, m.getId());
+
+        assertThat(m.getRecalledAt()).isNotNull();
+        assertThat(m.getContent()).isNull();
+        assertThat(c.getLastMessagePreview()).isEqualTo(ChatServiceImpl.RECALLED_PREVIEW);
+        verify(dispatcher).afterCommit(argThat(x -> "RECALL".equals(x.type())), eq(other), eq(me));
+
+        assertThatThrownBy(() -> service.recall(other, m.getId()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.FORBIDDEN);
     }
 }

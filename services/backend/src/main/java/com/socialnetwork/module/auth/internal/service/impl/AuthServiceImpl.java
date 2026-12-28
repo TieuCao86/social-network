@@ -7,6 +7,8 @@ import com.socialnetwork.module.auth.internal.dto.request.LoginRequest;
 import com.socialnetwork.module.auth.internal.dto.response.AuthResult;
 import com.socialnetwork.module.auth.internal.security.LoginAttemptGuard;
 import com.socialnetwork.module.auth.internal.service.AuthService;
+import com.socialnetwork.module.user.api.BanInfo;
+import com.socialnetwork.module.user.api.UserAccountStateApi;
 import com.socialnetwork.module.user.api.UserAccountApi;
 import com.socialnetwork.module.user.api.UserCredentials;
 import com.socialnetwork.module.user.api.UserQueryApi;
@@ -33,6 +35,9 @@ public class AuthServiceImpl implements AuthService {
 
     private final RefreshTokenService refreshTokenService;
 
+    private final UserAccountStateApi accountState;
+    private final EmailVerificationService emailVerificationService;
+
     @Override
     public AuthResult login(LoginRequest request, String clientType) {
         String login = request.getPhoneOrEmail();
@@ -48,6 +53,15 @@ public class AuthServiceImpl implements AuthService {
         }
         loginAttemptGuard.reset(login);
 
+        if (user.status() == UserStatus.BANNED) {
+            // Hết hạn khoá thì findActiveBan tự mở khoá và cho đăng nhập tiếp
+            BanInfo ban = accountState.findActiveBan(user.userId()).orElse(null);
+            if (ban != null) {
+                throw new BusinessException(ErrorCode.ACCOUNT_BANNED, banMessage(ban));
+            }
+            user = userQueryApi.findCredentialsById(user.userId()).orElseThrow(
+                    () -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
+        }
         if (user.status() != UserStatus.ACTIVE) {
             throw new BusinessException(
                     ErrorCode.USER_NOT_ACTIVE
@@ -71,8 +85,29 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public UserResponse register(UserCreateRequest request) {
+        UserResponse created = userAccountApi.register(request);
+        // Đăng ký bằng email → gửi mã xác minh ngay (lỗi gửi mail không làm hỏng việc đăng ký)
+        try {
+            emailVerificationService.send(created.getUserId(), true);
+        } catch (Exception ignored) {
+            // người dùng bấm "Gửi lại mã" sau
+        }
+        return created;
+    }
 
-        return userAccountApi.register(request);
+    static String banMessage(BanInfo ban) {
+        StringBuilder sb = new StringBuilder("Tài khoản của bạn đang bị khoá");
+        if (ban.until() != null) {
+            sb.append(" đến ").append(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")
+                    .withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).format(ban.until()));
+        } else {
+            sb.append(" vĩnh viễn");
+        }
+        sb.append('.');
+        if (ban.reason() != null && !ban.reason().isBlank()) {
+            sb.append(" Lý do: ").append(ban.reason());
+        }
+        return sb.toString();
     }
 
     @Override

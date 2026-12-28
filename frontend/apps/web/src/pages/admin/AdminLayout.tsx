@@ -1,11 +1,12 @@
 import { NavLink, Navigate, Outlet, Link } from "react-router-dom";
-import { Activity, ArrowLeft, Flag, LayoutDashboard, ScrollText } from "lucide-react";
+import { Activity, ArrowLeft, Flag, LayoutDashboard, ScrollText, Users } from "lucide-react";
 
 import { auth } from "../../api/client";
 
 const NAV = [
   { to: "/admin", label: "Tổng quan", icon: LayoutDashboard, end: true },
   { to: "/admin/performance", label: "Hiệu năng", icon: Activity, end: false },
+  { to: "/admin/users", label: "Người dùng", icon: Users, end: false },
   { to: "/admin/reports", label: "Báo cáo vi phạm", icon: Flag, end: false },
   { to: "/admin/audit", label: "Nhật ký thao tác", icon: ScrollText, end: false },
 ];

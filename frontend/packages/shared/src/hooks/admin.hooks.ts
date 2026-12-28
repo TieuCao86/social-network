@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import type { ApiClient } from "../api/api-client";
 import { createAdminService } from "../services/admin.service";
-import type { PerfRange, ReportStatus } from "../types/admin";
+import type { AdminUserRole, PerfRange, ReportStatus } from "../types/admin";
 
 export const adminKeys = {
   all: ["admin"] as const,
@@ -11,6 +11,8 @@ export const adminKeys = {
   requests: (kind: string, before?: string) => [...adminKeys.all, "requests", kind, before ?? ""] as const,
   audit: (page: number, action?: string) => [...adminKeys.all, "audit", page, action ?? ""] as const,
   reports: (status: ReportStatus, page: number) => [...adminKeys.all, "reports", status, page] as const,
+  users: (q: string, status: string, role: string, page: number) => [...adminKeys.all, "users", q, status, role, page] as const,
+  user: (id: string) => [...adminKeys.all, "user", id] as const,
 };
 
 export const createAdminHooks = (client: ApiClient) => {
@@ -54,5 +56,32 @@ export const createAdminHooks = (client: ApiClient) => {
     });
   };
 
-  return { useAdminOverview, useAdminPerformance, useAdminRequests, useAuditLogs, useAdminReports, useUpdateReport };
+  const useAdminUsers = (q: string, status: string, role: string, page: number) =>
+    useQuery({
+      queryKey: adminKeys.users(q, status, role, page),
+      queryFn: () => service.users({ q, status, role, page }),
+      placeholderData: keepPreviousData,
+    });
+
+  const useAdminUser = (id?: string | null) =>
+    useQuery({ queryKey: adminKeys.user(id ?? ""), queryFn: () => service.userDetail(id!), enabled: !!id });
+
+  /** Khoá / mở khoá / đổi vai trò, xong thì tải lại danh sách + nhật ký */
+  const useModerateUser = () => {
+    const qc = useQueryClient();
+    return useMutation({
+      mutationFn: (a:
+        | { kind: "ban"; userId: string; days: number | null; reason: string }
+        | { kind: "unban"; userId: string }
+        | { kind: "role"; userId: string; role: AdminUserRole }) =>
+        a.kind === "ban"
+          ? service.banUser(a.userId, a.days, a.reason)
+          : a.kind === "unban"
+            ? service.unbanUser(a.userId)
+            : service.changeRole(a.userId, a.role),
+      onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.all }),
+    });
+  };
+
+  return { useAdminUsers, useAdminUser, useModerateUser, useAdminOverview, useAdminPerformance, useAdminRequests, useAuditLogs, useAdminReports, useUpdateReport };
 };

@@ -5,6 +5,9 @@ import type {
   AdminOverview,
   AdminPerformance,
   AdminReport,
+  AdminUserDetail,
+  AdminUserRole,
+  AdminUserRow,
   AuditLogEntry,
   PerfRange,
   ReportStatus,
@@ -34,6 +37,26 @@ export const createAdminService = (client: ApiClient) => ({
       client.get<PageResponse<AdminReport>>("/api/admin/reports", { params: { status, page, size: 20 } }),
       "Không tải được báo cáo",
     ),
+
+  users: (q: { q?: string; status?: string; role?: string; page: number }) =>
+    unwrap(
+      client.get<PageResponse<AdminUserRow>>("/api/admin/users", {
+        params: { q: q.q || undefined, status: q.status || undefined, role: q.role || undefined, page: q.page, size: 20 },
+      }),
+      "Không tải được danh sách người dùng",
+    ),
+
+  userDetail: (userId: string) =>
+    unwrap(client.get<AdminUserDetail>(`/api/admin/users/${userId}`), "Không tải được thông tin người dùng"),
+
+  banUser: (userId: string, days: number | null, reason: string) =>
+    unwrap(client.post<null>(`/api/admin/users/${userId}/ban`, { days, reason: reason || null }), "Không khoá được tài khoản"),
+
+  unbanUser: (userId: string) =>
+    unwrap(client.post<null>(`/api/admin/users/${userId}/unban`), "Không mở khoá được tài khoản"),
+
+  changeRole: (userId: string, role: AdminUserRole) =>
+    unwrap(client.patch<null>(`/api/admin/users/${userId}/role`, { role }), "Không đổi được vai trò"),
 
   updateReport: (reportId: string, status: ReportStatus) =>
     unwrap(client.patch<AdminReport>(`/api/admin/reports/${reportId}`, { status }), "Không cập nhật được báo cáo"),

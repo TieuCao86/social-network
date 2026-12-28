@@ -27,6 +27,15 @@ public class ChatMessage extends BaseEntity {
     @Column(name = "sender_id", nullable = false)
     private UUID senderId;
 
-    @Column(nullable = false, length = 2000)
+    /** null nếu chỉ gửi ảnh, hoặc tin đã thu hồi */
+    @Column(length = 2000)
     private String content;
+
+    /** Ảnh đính kèm */
+    @Column(name = "file_id")
+    private UUID fileId;
+
+    /** Người gửi đã thu hồi tin (nội dung và ảnh bị ẩn với cả hai bên) */
+    @Column(name = "recalled_at")
+    private java.time.Instant recalledAt;
 }

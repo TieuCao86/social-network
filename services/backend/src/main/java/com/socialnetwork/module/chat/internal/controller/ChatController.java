@@ -66,7 +66,22 @@ public class ChatController {
             @AuthenticationPrincipal CustomUserDetails u,
             @PathVariable UUID id,
             @Valid @RequestBody SendMessageRequest req) {
-        return ApiResponse.success(chatService.sendMessage(requireUser(u), id, req.content()));
+        return ApiResponse.success(chatService.sendMessage(requireUser(u), id, req.content(), req.fileId()));
+    }
+
+    @Operation(summary = "Thu hồi tin nhắn của mình")
+    @DeleteMapping("/messages/{messageId}")
+    public ApiResponse<Void> recall(@AuthenticationPrincipal CustomUserDetails u, @PathVariable UUID messageId) {
+        chatService.recall(requireUser(u), messageId);
+        return ApiResponse.success("Đã thu hồi tin nhắn", null);
+    }
+
+    @Operation(summary = "Trạng thái hoạt động (tối đa 50 người, chỉ người đã có cuộc trò chuyện với mình)")
+    @GetMapping("/presence")
+    public ApiResponse<java.util.List<com.socialnetwork.module.chat.internal.dto.response.PresenceResponse>> presence(
+            @AuthenticationPrincipal CustomUserDetails u,
+            @RequestParam java.util.List<UUID> userIds) {
+        return ApiResponse.success(chatService.presence(requireUser(u), userIds));
     }
 
     @Operation(summary = "Đánh dấu đã xem tới tin mới nhất")

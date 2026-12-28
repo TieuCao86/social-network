@@ -1,5 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import {
+  AtSign,
+  Share2,
   FileText,
   Heart,
   Mail,
@@ -29,6 +31,8 @@ const BADGE: Record<NotificationType, { icon: LucideIcon; bg: string }> = {
   COMMENT_REPLY: { icon: MessageCircle, bg: "bg-emerald-500" },
   FRIEND_POST: { icon: FileText, bg: "bg-indigo-500" },
   NEW_MESSAGE: { icon: Mail, bg: "bg-violet-500" },
+  MENTION: { icon: AtSign, bg: "bg-teal-600" },
+  POST_SHARED: { icon: Share2, bg: "bg-orange-500" },
 };
 
 type Props = {

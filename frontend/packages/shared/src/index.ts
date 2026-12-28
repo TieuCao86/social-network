@@ -60,3 +60,7 @@ export * from "./hooks/story.hooks";
 export * from "./types/admin";
 export * from "./services/admin.service";
 export * from "./hooks/admin.hooks";
+
+export * from "./types/account";
+export * from "./services/account.service";
+export * from "./hooks/account.hooks";

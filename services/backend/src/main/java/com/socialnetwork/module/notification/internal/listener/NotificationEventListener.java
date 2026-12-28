@@ -1,6 +1,10 @@
 package com.socialnetwork.module.notification.internal.listener;
 
+import com.socialnetwork.common.event.UsersMentioned;
 import com.socialnetwork.module.comment.api.event.CommentCreated;
+import com.socialnetwork.module.post.api.PostQueryApi;
+import com.socialnetwork.module.post.api.event.PostShared;
+import com.socialnetwork.module.user.api.UserAccountStateApi;
 import com.socialnetwork.module.notification.internal.service.NotificationService;
 import com.socialnetwork.module.post.api.event.ReactionToggled;
 import com.socialnetwork.module.relationship.api.event.FriendRequestAccepted;
@@ -12,6 +16,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 import java.util.Objects;
+import java.util.UUID;
 
 import static com.socialnetwork.module.notification.internal.entity.NotificationType.*;
 
@@ -24,6 +29,8 @@ import static com.socialnetwork.module.notification.internal.entity.Notification
 public class NotificationEventListener {
 
     private final NotificationService notifications;
+    private final UserAccountStateApi accountState;
+    private final PostQueryApi postQueryApi;
 
     @ApplicationModuleListener
     public void on(FriendRequestSent e) {
@@ -56,6 +63,26 @@ public class NotificationEventListener {
         // Chủ bài vừa là người được trả lời thì chỉ nhận 1 thông báo (COMMENT_REPLY)
         if (!e.isReply() || !Objects.equals(e.postAuthorId(), e.parentAuthorId())) {
             notifications.notify(e.postAuthorId(), e.authorId(), POST_COMMENT, e.postId());
+        }
+    }
+
+    @ApplicationModuleListener
+    public void on(PostShared e) {
+        notifications.notify(e.originalAuthorId(), e.sharerId(), POST_SHARED, e.sharePostId());
+    }
+
+    /** Chỉ báo cho người xem được bài đó (bài "Bạn bè" nhắc tên người lạ thì người lạ không nhận) */
+    @ApplicationModuleListener
+    public void on(UsersMentioned e) {
+        for (UUID userId : accountState.findIdsByUsernames(e.usernames()).values()) {
+            if (userId.equals(e.actorId())) continue;
+            if (!accountState.findPrivacy(userId).allowTagging()) continue;
+            try {
+                postQueryApi.requireViewablePost(userId, e.postId());
+            } catch (RuntimeException notVisible) {
+                continue;
+            }
+            notifications.notify(userId, e.actorId(), MENTION, e.postId());
         }
     }
 

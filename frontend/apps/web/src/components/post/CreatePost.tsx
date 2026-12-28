@@ -19,6 +19,7 @@ import {
 import { API_URL, post as postHooks, profile } from "../../api/client";
 import { Avatar } from "../ui/Avatar";
 import { compressImage } from "../../utils/compressImage";
+import { MentionInput } from "../text/MentionInput";
 
 const MAX_FILES = 10;
 const MAX_IMAGE_MB = 10;
@@ -177,13 +178,15 @@ export function CreatePost({ editing, onDone }: Props) {
       </div>
 
       {/* Nội dung */}
-      <textarea
+      <MentionInput
+        multiline
         value={content}
-        onChange={(e) => setContent(e.target.value)}
-        placeholder={`${displayName.split(" ").pop()} ơi, bạn đang nghĩ gì thế?`}
+        onValueChange={setContent}
+        placeholder={`${displayName.split(" ").pop()} ơi, bạn đang nghĩ gì thế? Gõ @ để gắn thẻ bạn bè`}
         rows={drafts.length ? 2 : 3}
         maxLength={5000}
         disabled={busy}
+        wrapperClassName="w-full"
         className="w-full resize-none text-base placeholder-gray-500 focus:outline-none"
       />
 

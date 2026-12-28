@@ -21,7 +21,9 @@ public interface PostMapper {
     @Mapping(target = "currentUserReaction", ignore = true)
     @Mapping(target = "savedByMe", ignore = true)
     @Mapping(target = "topReactions", ignore = true)
-    @Mapping(target = "shareCount", constant = "0L")
+    @Mapping(target = "shareCount", source = "post.shareCount")
+    @Mapping(target = "sharedPost", ignore = true)
+    @Mapping(target = "sharedPostUnavailable", ignore = true)
     PostResponse toResponse(
             Post post,
             List<PostMedia> mediaList
@@ -34,7 +36,9 @@ public interface PostMapper {
     @Mapping(target = "currentUserReaction", ignore = true)
     @Mapping(target = "topReactions", ignore = true)
     @Mapping(target = "savedByMe", ignore = true)
-    @Mapping(target = "shareCount", constant = "0L")
+    @Mapping(target = "shareCount", source = "shareCount")
+    @Mapping(target = "sharedPost", ignore = true)
+    @Mapping(target = "sharedPostUnavailable", ignore = true)
     PostResponse toResponse(Post post);
 
     List<MediaItemResponse> toMediaResponseList(

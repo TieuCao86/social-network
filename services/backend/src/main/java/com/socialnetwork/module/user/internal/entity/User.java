@@ -44,4 +44,11 @@ public class User extends BaseEntity {
 
     @Column(nullable = false)
     private boolean phoneVerified;
+
+    /** Khoá đến lúc này (null + status BANNED = khoá vĩnh viễn) */
+    @Column(name = "banned_until")
+    private java.time.Instant bannedUntil;
+
+    @Column(name = "ban_reason", length = 500)
+    private String banReason;
 }

@@ -41,4 +41,12 @@ public class Post extends BaseEntity {
     @Builder.Default
     @Column(name = "reaction_count", nullable = false)
     private long reactionCount = 0;
+
+    /** Bài gốc nếu đây là bài chia sẻ */
+    @Column(name = "shared_post_id")
+    private UUID sharedPostId;
+
+    @Builder.Default
+    @Column(name = "share_count", nullable = false)
+    private long shareCount = 0;
 }

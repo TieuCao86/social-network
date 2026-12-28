@@ -6,7 +6,9 @@ export type NotificationType =
   | "POST_COMMENT"
   | "COMMENT_REPLY"
   | "FRIEND_POST"
-  | "NEW_MESSAGE";
+  | "NEW_MESSAGE"
+  | "MENTION"
+  | "POST_SHARED";
 
 export interface NotificationActor {
   userId: string;

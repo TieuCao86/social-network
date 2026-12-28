@@ -20,12 +20,23 @@ export interface ChatMessageResponse {
   messageId: string;
   conversationId: string;
   senderId: string;
-  content: string;
+  /** null nếu chỉ có ảnh hoặc đã thu hồi */
+  content: string | null;
+  imageUrl?: string | null;
+  recalled?: boolean;
   createdAt: string;
+}
+
+export interface PresenceResponse {
+  userId: string;
+  online: boolean;
+  /** Lần cuối rời đi; null nếu chưa biết */
+  lastSeenAt: string | null;
 }
 
 /** Gói tin từ /user/queue/messages */
 export type ChatSocketMessage =
   | { type: "MESSAGE"; conversationId: string; message: ChatMessageResponse }
   | { type: "READ"; conversationId: string; userId: string; readAt: string }
-  | { type: "TYPING"; conversationId: string; userId: string; typing: boolean };
+  | { type: "TYPING"; conversationId: string; userId: string; typing: boolean }
+  | { type: "RECALL"; conversationId: string; messageId: string };

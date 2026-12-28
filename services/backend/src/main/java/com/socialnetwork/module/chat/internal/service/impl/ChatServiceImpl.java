@@ -8,14 +8,19 @@ import com.socialnetwork.module.chat.internal.dto.response.ChatPeerResponse;
 import com.socialnetwork.module.chat.internal.dto.response.ChatSocketMessage;
 import com.socialnetwork.module.chat.internal.dto.response.ConversationResponse;
 import com.socialnetwork.module.chat.internal.dto.response.MessageResponse;
+import com.socialnetwork.module.chat.internal.dto.response.PresenceResponse;
+import com.socialnetwork.module.chat.internal.presence.PresenceTracker;
 import com.socialnetwork.module.chat.internal.entity.ChatMessage;
 import com.socialnetwork.module.chat.internal.entity.Conversation;
 import com.socialnetwork.module.chat.internal.realtime.ChatDispatcher;
 import com.socialnetwork.module.chat.internal.repository.ChatMessageRepository;
 import com.socialnetwork.module.chat.internal.repository.ConversationRepository;
 import com.socialnetwork.module.chat.internal.service.ChatService;
+import com.socialnetwork.module.file.api.FileInfo;
 import com.socialnetwork.module.file.api.FileQueryApi;
 import com.socialnetwork.module.relationship.api.GraphQueryApi;
+import com.socialnetwork.module.user.api.UserAccountStateApi;
+import com.socialnetwork.module.user.api.UserPrivacy;
 import com.socialnetwork.module.user.api.UserQueryApi;
 import com.socialnetwork.module.user.api.UserSummary;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +48,12 @@ public class ChatServiceImpl implements ChatService {
     private final GraphQueryApi graphQueryApi;
     private final FileQueryApi fileQueryApi;
     private final ChatDispatcher dispatcher;
+    private final UserAccountStateApi accountState;
+    private final PresenceTracker presence;
+
+    static final String IMAGE_PREVIEW = "📷 Ảnh";
+    static final String RECALLED_PREVIEW = "Tin nhắn đã được thu hồi";
+    static final int MAX_PRESENCE_IDS = 50;
 
     // ------------------------------------------------------------------ đọc
 
@@ -89,7 +100,7 @@ public class ChatServiceImpl implements ChatService {
                 : null;
 
         // Trả về mới nhất trước; client tự đảo để hiển thị
-        return new CursorPage<>(page.stream().map(ChatServiceImpl::toMessage).toList(), next, hasNext);
+        return new CursorPage<>(page.stream().map(this::toMessage).toList(), next, hasNext);
     }
 
     @Override
@@ -112,39 +123,88 @@ public class ChatServiceImpl implements ChatService {
         assertNotBlocked(me, userId);
 
         UUID[] pair = Conversation.orderedPair(me, userId);
-        Conversation c = conversationRepository.findByUserAAndUserB(pair[0], pair[1])
-                .orElseGet(() -> create(pair[0], pair[1]));
+        Conversation existing = conversationRepository.findByUserAAndUserB(pair[0], pair[1]).orElse(null);
+        // Cuộc trò chuyện cũ vẫn mở xem được; tạo mới thì phải theo cài đặt "Ai được nhắn tin cho bạn"
+        Conversation c = existing != null ? existing : createChecked(me, userId, pair);
 
         return toResponses(List.of(c), me).get(0);
     }
 
     @Override
     @Transactional
-    public MessageResponse sendMessage(UUID me, UUID conversationId, String content) {
+    public MessageResponse sendMessage(UUID me, UUID conversationId, String content, UUID fileId) {
         Conversation c = requireMember(me, conversationId);
         UUID other = c.otherOf(me);
-        assertNotBlocked(me, other);
+        assertCanMessage(me, other);
 
         String text = content == null ? "" : content.strip();
-        if (text.isEmpty()) {
-            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        if (text.isEmpty() && fileId == null) {
+            throw new BusinessException(ErrorCode.CHAT_MESSAGE_EMPTY);
+        }
+        if (fileId != null) {
+            FileInfo file = fileQueryApi.assertOwnedBy(List.of(fileId), me).get(fileId);
+            if (file == null || file.contentType() == null || !file.contentType().startsWith("image/")) {
+                throw new BusinessException(ErrorCode.INVALID_REQUEST, "Chỉ gửi được file ảnh.");
+            }
         }
 
         ChatMessage m = messageRepository.saveAndFlush(ChatMessage.builder()
                 .conversationId(c.getId())
                 .senderId(me)
-                .content(text)
+                .content(text.isEmpty() ? null : text)
+                .fileId(fileId)
                 .build());
 
         c.setLastMessageAt(m.getCreatedAt());
         c.setLastSenderId(me);
-        c.setLastMessagePreview(text.length() > PREVIEW_LEN ? text.substring(0, PREVIEW_LEN) + "…" : text);
+        c.setLastMessagePreview(text.isEmpty() ? IMAGE_PREVIEW
+                : text.length() > PREVIEW_LEN ? text.substring(0, PREVIEW_LEN) + "…" : text);
         // Người gửi hiển nhiên đã "xem" tới tin của chính mình
         c.markReadBy(me, m.getCreatedAt());
 
         MessageResponse res = toMessage(m);
         dispatcher.afterCommit(ChatSocketMessage.message(res), other, me);
         return res;
+    }
+
+    @Override
+    @Transactional
+    public void recall(UUID me, UUID messageId) {
+        ChatMessage m = messageRepository.findById(messageId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (!m.getSenderId().equals(me)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        if (m.getRecalledAt() != null) {
+            return;
+        }
+        m.setRecalledAt(Instant.now());
+        m.setContent(null);
+        m.setFileId(null);
+
+        Conversation c = conversationRepository.findById(m.getConversationId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (me.equals(c.getLastSenderId()) && m.getCreatedAt() != null && m.getCreatedAt().equals(c.getLastMessageAt())) {
+            c.setLastMessagePreview(RECALLED_PREVIEW);
+        }
+        dispatcher.afterCommit(ChatSocketMessage.recall(c.getId(), m.getId()), c.otherOf(me), me);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PresenceResponse> presence(UUID me, List<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return List.of();
+        }
+        // Chỉ cho xem trạng thái của người mình đã có cuộc trò chuyện (không dò được người lạ)
+        return userIds.stream().distinct().limit(MAX_PRESENCE_IDS)
+                .filter(id -> !id.equals(me))
+                .filter(id -> {
+                    UUID[] pair = Conversation.orderedPair(me, id);
+                    return conversationRepository.findByUserAAndUserB(pair[0], pair[1]).isPresent();
+                })
+                .map(id -> new PresenceResponse(id, presence.isOnline(id), presence.lastSeen(id)))
+                .toList();
     }
 
     @Override
@@ -172,6 +232,24 @@ public class ChatServiceImpl implements ChatService {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    private Conversation createChecked(UUID me, UUID other, UUID[] pair) {
+        assertCanMessage(me, other);
+        return create(pair[0], pair[1]);
+    }
+
+    /** Chặn nhau, hoặc người kia chỉ nhận tin từ bạn bè / không nhận tin của ai */
+    private void assertCanMessage(UUID me, UUID other) {
+        assertNotBlocked(me, other);
+        UserPrivacy p = accountState.findPrivacy(other);
+        String mode = p == null || p.messagePrivacy() == null ? "EVERYONE" : p.messagePrivacy();
+        if ("NOBODY".equals(mode)) {
+            throw new BusinessException(ErrorCode.CHAT_NOT_ALLOWED);
+        }
+        if ("FRIENDS".equals(mode) && !graphQueryApi.findFriendIds(other).contains(me)) {
+            throw new BusinessException(ErrorCode.CHAT_NOT_ALLOWED, "Người này chỉ nhận tin nhắn từ bạn bè.");
+        }
+    }
 
     private Conversation create(UUID a, UUID b) {
         try {
@@ -220,8 +298,12 @@ public class ChatServiceImpl implements ChatService {
         }).toList();
     }
 
-    private static MessageResponse toMessage(ChatMessage m) {
-        return new MessageResponse(m.getId(), m.getConversationId(), m.getSenderId(), m.getContent(), m.getCreatedAt());
+    private MessageResponse toMessage(ChatMessage m) {
+        boolean recalled = m.getRecalledAt() != null;
+        return new MessageResponse(m.getId(), m.getConversationId(), m.getSenderId(),
+                recalled ? null : m.getContent(),
+                recalled || m.getFileId() == null ? null : fileQueryApi.urlOf(m.getFileId()),
+                recalled, m.getCreatedAt());
     }
 
     private static int clamp(int size) {

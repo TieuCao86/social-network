@@ -14,6 +14,7 @@ import {
   createLibraryHooks,
   createStoryHooks,
   createAdminHooks,
+  createAccountHooks,
   wsUrlFrom,
 } from "@social/shared";
 
@@ -82,3 +83,4 @@ export const report = createReportHooks(apiClient);
 export const chat = createChatHooks(apiClient);
 export const library = createLibraryHooks(apiClient);export const story = createStoryHooks(apiClient);
 export const admin = createAdminHooks(apiClient);
+export const account = createAccountHooks(apiClient);

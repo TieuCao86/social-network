@@ -1,5 +1,7 @@
 package com.socialnetwork.module.comment.internal.service.impl;
 
+import com.socialnetwork.common.event.UsersMentioned;
+import com.socialnetwork.common.text.MentionParser;
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.module.comment.internal.dto.request.CommentMediaRequest;
@@ -127,6 +129,11 @@ public class CommentServiceImpl implements CommentService {
                 parentAuthorId,
                 Instant.now()
         ));
+
+        java.util.Set<String> mentioned = MentionParser.extract(comment.getContent());
+        if (!mentioned.isEmpty()) {
+            eventPublisher.publishEvent(new UsersMentioned(currentUserId, postId, comment.getId(), mentioned));
+        }
 
         return response;
     }

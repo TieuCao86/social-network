@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Maximize2, Minus, X } from "lucide-react";
+import { ArrowLeft, Maximize2, Minus, MoreHorizontal, Undo2, X } from "lucide-react";
 import {
   getErrorMessage,
   isPendingMessage,
@@ -14,6 +14,8 @@ import { chat } from "../../api/client";
 import { Avatar } from "../ui/Avatar";
 import { toast } from "../ui/toast";
 import { MessageComposer } from "./MessageComposer";
+import { compressImage } from "../../utils/compressImage";
+import { presenceLabel, PresenceDot } from "./presence";
 
 /** Hai tin cùng người gửi cách nhau dưới mức này thì gộp thành 1 cụm bong bóng */
 const GROUP_GAP = 5 * 60_000;
@@ -59,6 +61,8 @@ export function ChatThread({ conversationId, myId, variant = "page", onClose, on
   const conv = chat.useConversation(conversationId);
   const q = chat.useMessages(conversationId);
   const send = chat.useSendMessage(conversationId, myId);
+  const recall = chat.useRecallMessage(conversationId);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const markRead = chat.useMarkRead();
   const typing = usePeerTyping(conversationId);
   const lastMarked = useRef<string | null>(null);
@@ -78,6 +82,8 @@ export function ChatThread({ conversationId, myId, variant = "page", onClose, on
   const msgs = q.data?.pages.flatMap((p) => p.items) ?? []; // mới nhất trước
   const newest = msgs[0];
   const peer = conv.data?.peer;
+  const { data: presenceList } = chat.usePresence(peer ? [peer.userId] : []);
+  const presence = presenceList?.[0];
   const name = peer?.fullName || peer?.username || "Người dùng";
 
   // Có tin mới của người kia khi đang xem → báo "đã xem"
@@ -94,11 +100,20 @@ export function ChatThread({ conversationId, myId, variant = "page", onClose, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, newest?.messageId, myId]);
 
-  const onSend = (content: string) =>
+  const onSend = async (content: string, file?: File) => {
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const upload = file ? await compressImage(file, { maxSide: 1600 }) : undefined;
     send.mutate(
-      { content, tempId: `temp-${Date.now()}-${Math.random().toString(36).slice(2)}` },
+      { content, tempId, file: upload, previewUrl: file ? URL.createObjectURL(file) : undefined },
       { onError: (e) => toast.error(getErrorMessage(e)) },
     );
+  };
+
+  const onRecall = (messageId: string) => {
+    setMenuFor(null);
+    if (!confirm("Thu hồi tin nhắn này? Cả hai bên sẽ không xem được nội dung nữa.")) return;
+    recall.mutate(messageId, { onError: (e) => toast.error(getErrorMessage(e)) });
+  };
 
   // Tin mới nhất của mình → dòng trạng thái Đang gửi / Đã gửi / Đã xem
   const myLatest = msgs.find((m) => m.senderId === myId);
@@ -129,10 +144,15 @@ export function ChatThread({ conversationId, myId, variant = "page", onClose, on
         )}
         {peer ? (
           <Link to={`/profile/${peer.userId}`} className="flex min-w-0 items-center gap-3 rounded-lg px-1 py-1 hover:bg-gray-100">
-            <Avatar path={peer.avatarUrl} name={name} size={dock ? 32 : 40} />
+            <span className="relative shrink-0">
+              <Avatar path={peer.avatarUrl} name={name} size={dock ? 32 : 40} />
+              <PresenceDot online={presence?.online} size={dock ? 10 : 12} />
+            </span>
             <div className="min-w-0">
               <p className="truncate font-semibold text-gray-900">{name}</p>
-              <p className="h-4 text-xs text-teal-700">{typing ? "đang nhập..." : ""}</p>
+              <p className="h-4 truncate text-xs text-gray-500">
+                {typing ? <span className="text-teal-700">đang nhập...</span> : presenceLabel(presence) ?? ""}
+              </p>
             </div>
           </Link>
         ) : (
@@ -178,20 +198,54 @@ export function ChatThread({ conversationId, myId, variant = "page", onClose, on
           return (
             <Fragment key={m.messageId}>
               <div className={`flex flex-col ${mine ? "items-end" : "items-start"} ${joinOlder ? "" : "mt-2"}`}>
-                <div className={`flex ${dock ? "max-w-[85%]" : "max-w-[75%]"} items-end gap-2 ${mine ? "flex-row-reverse" : ""}`}>
+                <div className={`group/msg flex ${dock ? "max-w-[85%]" : "max-w-[75%]"} items-end gap-2 ${mine ? "flex-row-reverse" : ""}`}>
                   {!mine && (
                     <div className="w-7 shrink-0">
                       {!joinNewer && <Avatar path={peer?.avatarUrl} name={name} size={28} />}
                     </div>
                   )}
-                  <p
-                    title={timeLabel(m.createdAt)}
-                    className={`whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-[15px] leading-5 ${corners} ${
-                      mine ? "bg-teal-600 text-white" : "bg-gray-100 text-gray-900"
-                    } ${isPendingMessage(m) ? "opacity-60" : ""}`}
-                  >
-                    {m.content}
-                  </p>
+                  {m.recalled ? (
+                    <p title={timeLabel(m.createdAt)}
+                      className={`rounded-2xl border border-gray-300 px-3 py-2 text-[14px] italic text-gray-500 ${corners}`}>
+                      {mine ? "Bạn đã thu hồi một tin nhắn" : "Tin nhắn đã được thu hồi"}
+                    </p>
+                  ) : (
+                    <div className={`flex min-w-0 flex-col gap-1 ${mine ? "items-end" : "items-start"} ${isPendingMessage(m) ? "opacity-60" : ""}`}>
+                      {m.imageUrl && (
+                        <a href={m.imageUrl} target="_blank" rel="noopener noreferrer" title={timeLabel(m.createdAt)}>
+                          <img src={m.imageUrl} alt="Ảnh" loading="lazy"
+                            className={`max-h-72 rounded-2xl object-cover ${dock ? "max-w-[200px]" : "max-w-[260px]"} ${corners}`} />
+                        </a>
+                      )}
+                      {m.content && (
+                        <p
+                          title={timeLabel(m.createdAt)}
+                          className={`whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-[15px] leading-5 ${corners} ${
+                            mine ? "bg-teal-600 text-white" : "bg-gray-100 text-gray-900"
+                          }`}
+                        >
+                          {m.content}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {mine && !m.recalled && !isPendingMessage(m) && (
+                    <div className="relative self-center">
+                      <button type="button" onClick={() => setMenuFor(menuFor === m.messageId ? null : m.messageId)}
+                        aria-label="Tuỳ chọn tin nhắn"
+                        className={`rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 ${menuFor === m.messageId ? "" : "opacity-0 group-hover/msg:opacity-100 focus:opacity-100"}`}>
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                      {menuFor === m.messageId && (
+                        <div className="absolute right-0 top-7 z-20 w-36 rounded-lg border border-gray-200 bg-white p-1 shadow-lg">
+                          <button type="button" onClick={() => onRecall(m.messageId)}
+                            className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-gray-800 hover:bg-gray-100">
+                            <Undo2 className="h-4 w-4" /> Thu hồi
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
                 {m === myLatest && <span className="mt-0.5 px-1 text-[11px] text-gray-500">{status(m)}</span>}
               </div>

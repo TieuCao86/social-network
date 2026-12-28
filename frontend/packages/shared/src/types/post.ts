@@ -61,6 +61,10 @@ export interface PostResponse {
   topReactions: ReactionType[];
   mediaList: MediaItemResponse[];
   savedByMe?: boolean;
+  /** Bài gốc nếu đây là bài chia sẻ (null khi bài gốc không còn xem được) */
+  sharedPost?: PostResponse | null;
+  /** Đây là bài chia sẻ nhưng bài gốc đã bị xoá hoặc ẩn */
+  sharedPostUnavailable?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +94,8 @@ export interface PostCreateRequest {
   content?: string;
   visibility?: PostVisibility;
   mediaList?: PostMediaRequest[];
+  /** Chia sẻ bài viết này */
+  sharedPostId?: string;
 }
 
 export interface ReactionRequest {

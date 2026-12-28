@@ -1,5 +1,6 @@
 package com.socialnetwork.module.auth.internal.service.impl;
 
+import com.socialnetwork.module.user.api.UserAccountStateApi;
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.common.security.JwtTokenProvider;
@@ -50,6 +51,12 @@ class AuthServiceImplTest {
 
     @Mock
     private LoginAttemptGuard loginAttemptGuard;
+
+    @Mock
+    private UserAccountStateApi accountState;
+
+    @Mock
+    private EmailVerificationService emailVerificationService;
 
     @InjectMocks
     private AuthServiceImpl authService;

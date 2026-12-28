@@ -11,6 +11,8 @@ import { auth, comment as commentHooks } from "../../api/client";
 import { Avatar } from "../ui/Avatar";
 import { ReplyList } from "./ReplyList";
 import { toast } from "../ui/toast";
+import { RichText } from "../text/RichText";
+import { MentionInput } from "../text/MentionInput";
 
 interface CommentItemProps {
   comment: CommentResponse;
@@ -86,7 +88,7 @@ export function CommentItem({ comment, postId }: CommentItemProps) {
             </p>
             {comment.content && (
               <p className="text-gray-900 text-[15px] whitespace-pre-wrap break-words leading-snug">
-                {comment.content}
+                <RichText text={comment.content} />
               </p>
             )}
           </div>
@@ -120,10 +122,9 @@ export function CommentItem({ comment, postId }: CommentItemProps) {
 
           {isReplying && (
             <div className="flex gap-2 mt-2">
-              <input
-                type="text"
+              <MentionInput
                 value={replyContent}
-                onChange={(e) => setReplyContent(e.target.value)}
+                onValueChange={setReplyContent}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") handleReplySubmit();
                   if (e.key === "Escape") {
@@ -134,7 +135,7 @@ export function CommentItem({ comment, postId }: CommentItemProps) {
                 placeholder={`Trả lời ${authorName}...`}
                 maxLength={5000}
                 autoFocus
-                className="flex-1 rounded-full border border-gray-300 bg-gray-50 px-4 py-2 text-sm outline-none focus:border-teal-500 focus:bg-white transition-colors"
+                className="w-full rounded-full border border-gray-300 bg-gray-50 px-4 py-2 text-sm outline-none focus:border-teal-500 focus:bg-white transition-colors"
               />
               <button
                 type="button"

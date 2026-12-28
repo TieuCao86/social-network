@@ -1,6 +1,7 @@
 package com.socialnetwork.module.auth.internal.cleanup;
 
 import com.socialnetwork.module.user.api.event.UserDeleted;
+import com.socialnetwork.module.user.api.event.UserBanned;
 import com.socialnetwork.module.user.api.event.UserPasswordChanged;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -24,6 +25,12 @@ public class AuthUserEventListener {
 
     @ApplicationModuleListener
     public void onPasswordChanged(UserPasswordChanged event) {
+        cleaner.revokeSessions(event.userId());
+    }
+
+    /** Bị khoá → đăng xuất mọi thiết bị (token truy cập hiện tại hết hạn sau ít phút) */
+    @ApplicationModuleListener
+    public void onBanned(UserBanned event) {
         cleaner.revokeSessions(event.userId());
     }
 }

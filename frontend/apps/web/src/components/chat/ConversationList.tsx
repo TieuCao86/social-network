@@ -5,10 +5,11 @@ import { formatRelativeTime, useInfiniteScroll, usePeerTyping, type Conversation
 
 import { chat } from "../../api/client";
 import { Avatar } from "../ui/Avatar";
+import { PresenceDot, presenceMap } from "./presence";
 
 const displayName = (c: ConversationResponse) => c.peer.fullName || c.peer.username || "Người dùng";
 
-function ConversationRow({ c, active, myId }: { c: ConversationResponse; active: boolean; myId?: string }) {
+function ConversationRow({ c, active, myId, online }: { c: ConversationResponse; active: boolean; myId?: string; online?: boolean }) {
   const typing = usePeerTyping(c.conversationId);
   const unread = c.unreadCount > 0;
   const mine = c.lastSenderId === myId;
@@ -21,7 +22,10 @@ function ConversationRow({ c, active, myId }: { c: ConversationResponse; active:
         active ? "bg-teal-50" : "hover:bg-gray-100"
       }`}
     >
-      <Avatar path={c.peer.avatarUrl} name={displayName(c)} size={52} />
+      <span className="relative shrink-0">
+        <Avatar path={c.peer.avatarUrl} name={displayName(c)} size={52} />
+        <PresenceDot online={online} size={14} />
+      </span>
       <div className="min-w-0 flex-1">
         <p className={`truncate text-[15px] ${unread ? "font-bold text-gray-900" : "font-medium text-gray-900"}`}>
           {displayName(c)}
@@ -53,6 +57,12 @@ export function ConversationList({ activeId, myId }: { activeId?: string; myId?:
     isFetchingNextPage: q.isFetchingNextPage,
     fetchNextPage: q.fetchNextPage,
   });
+
+  const peerIds = useMemo(
+    () => (q.data?.pages.flatMap((p) => p.items) ?? []).slice(0, 50).map((c) => c.peer.userId),
+    [q.data],
+  );
+  const presence = presenceMap(chat.usePresence(peerIds).data);
 
   const items = useMemo(() => {
     const all = q.data?.pages.flatMap((p) => p.items) ?? [];
@@ -96,7 +106,7 @@ export function ConversationList({ activeId, myId }: { activeId?: string; myId?:
         )}
 
         {items.map((c) => (
-          <ConversationRow key={c.conversationId} c={c} active={c.conversationId === activeId} myId={myId} />
+          <ConversationRow key={c.conversationId} c={c} active={c.conversationId === activeId} myId={myId} online={presence.get(c.peer.userId)?.online} />
         ))}
         <div ref={loadMoreRef} className="h-4" />
       </div>

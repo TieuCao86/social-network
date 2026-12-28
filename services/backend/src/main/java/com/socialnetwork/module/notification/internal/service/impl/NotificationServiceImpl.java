@@ -14,6 +14,7 @@ import com.socialnetwork.module.notification.internal.repository.NotificationRep
 import com.socialnetwork.module.notification.internal.service.NotificationService;
 import com.socialnetwork.module.relationship.api.FriendshipStatus;
 import com.socialnetwork.module.relationship.api.GraphQueryApi;
+import com.socialnetwork.module.user.api.UserAccountStateApi;
 import com.socialnetwork.module.user.api.UserQueryApi;
 import com.socialnetwork.module.user.api.UserSummary;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,7 @@ public class NotificationServiceImpl implements NotificationService {
     private final FileQueryApi fileQueryApi;
     private final GraphQueryApi graphQueryApi;
     private final NotificationDispatcher dispatcher;
+    private final UserAccountStateApi accountState;
 
     // ============================================================
     // TẠO / GOM
@@ -48,6 +50,10 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional
     public void notify(UUID recipientId, UUID actorId, NotificationType type, UUID referenceId) {
         if (recipientId == null || actorId == null || recipientId.equals(actorId)) {
+            return;
+        }
+        // Người nhận đã tắt nhóm thông báo này trong Cài đặt
+        if (type.category() != null && accountState.mutesNotification(recipientId, type.category())) {
             return;
         }
 

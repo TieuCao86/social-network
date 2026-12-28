@@ -368,6 +368,48 @@ public enum ErrorCode {
             "STORY_001",
             "Tin cần có ảnh, video hoặc nội dung chữ.",
             HttpStatus.BAD_REQUEST
+    ),
+
+    EMAIL_NOT_VERIFIED(
+            "AUTH_007",
+            "Bạn cần xác minh email trước khi đăng bài, bình luận hoặc nhắn tin.",
+            HttpStatus.FORBIDDEN
+    ),
+
+    EMAIL_VERIFICATION_CODE_INVALID(
+            "AUTH_008",
+            "Mã xác minh không đúng hoặc đã hết hạn.",
+            HttpStatus.BAD_REQUEST
+    ),
+
+    ACCOUNT_BANNED(
+            "AUTH_009",
+            "Tài khoản của bạn đang bị khoá.",
+            HttpStatus.FORBIDDEN
+    ),
+
+    CHAT_NOT_ALLOWED(
+            "CHAT_003",
+            "Người này không nhận tin nhắn từ bạn.",
+            HttpStatus.FORBIDDEN
+    ),
+
+    CHAT_MESSAGE_EMPTY(
+            "CHAT_004",
+            "Tin nhắn cần có nội dung hoặc ảnh.",
+            HttpStatus.BAD_REQUEST
+    ),
+
+    POST_SHARE_NOT_ALLOWED(
+            "POST_010",
+            "Chỉ chia sẻ được bài viết công khai.",
+            HttpStatus.BAD_REQUEST
+    ),
+
+    ADMIN_ACTION_NOT_ALLOWED(
+            "ADMIN_001",
+            "Không thể thực hiện thao tác này với tài khoản quản trị hoặc chính bạn.",
+            HttpStatus.BAD_REQUEST
     );
 
     private final String code;

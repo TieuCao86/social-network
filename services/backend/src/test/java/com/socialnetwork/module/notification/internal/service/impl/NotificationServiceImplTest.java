@@ -1,5 +1,6 @@
 package com.socialnetwork.module.notification.internal.service.impl;
 
+import com.socialnetwork.module.user.api.UserAccountStateApi;
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.common.pagination.CursorPage;
@@ -39,6 +40,7 @@ class NotificationServiceImplTest {
     @Mock private FileQueryApi fileQueryApi;
     @Mock private GraphQueryApi graphQueryApi;
     @Mock private NotificationDispatcher dispatcher;
+    @Mock private UserAccountStateApi accountState;
 
     @InjectMocks private NotificationServiceImpl service;
 

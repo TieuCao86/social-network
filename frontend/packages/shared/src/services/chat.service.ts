@@ -1,6 +1,6 @@
 import type { ApiClient } from "../api/api-client";
 import type { CursorPage } from "../types/api";
-import type { ChatMessageResponse, ConversationResponse } from "../types/chat";
+import type { ChatMessageResponse, ConversationResponse, PresenceResponse } from "../types/chat";
 
 export const createChatService = (client: ApiClient) => ({
   getConversations: (cursor?: string | null, size = 20) =>
@@ -21,8 +21,19 @@ export const createChatService = (client: ApiClient) => ({
       params: { cursor: cursor ?? undefined, size },
     }),
 
-  send: (conversationId: string, content: string) =>
-    client.post<ChatMessageResponse>(`/api/chat/conversations/${conversationId}/messages`, { content }),
+  /** content hoặc fileId (ảnh đã upload qua /api/files) */
+  send: (conversationId: string, content: string | null, fileId?: string) =>
+    client.post<ChatMessageResponse>(`/api/chat/conversations/${conversationId}/messages`, {
+      content: content || null,
+      fileId: fileId ?? null,
+    }),
+
+  recall: (messageId: string) => client.delete<null>(`/api/chat/messages/${messageId}`),
+
+  presence: (userIds: string[]) =>
+    client.get<PresenceResponse[]>("/api/chat/presence", {
+      params: { userIds: userIds.join(",") },
+    }),
 
   markRead: (conversationId: string) =>
     client.post<null>(`/api/chat/conversations/${conversationId}/read`),

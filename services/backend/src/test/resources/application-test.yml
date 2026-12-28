@@ -53,6 +53,8 @@ app:
     enabled: false
   monitoring:
     enabled: false
+  email-verification:
+    enforced: false
 
 logging:
   level:

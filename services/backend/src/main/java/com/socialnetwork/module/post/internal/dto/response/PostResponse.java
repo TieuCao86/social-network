@@ -34,6 +34,10 @@ public class PostResponse {
     private List<MediaItemResponse> mediaList;
 
     private boolean savedByMe;
+    /** Bài gốc nếu đây là bài chia sẻ (null nếu không phải, hoặc bài gốc không còn xem được) */
+    private PostResponse sharedPost;
+    /** true: đây là bài chia sẻ nhưng bài gốc đã bị xoá hoặc không còn quyền xem */
+    private boolean sharedPostUnavailable;
 
     private Instant createdAt;
 

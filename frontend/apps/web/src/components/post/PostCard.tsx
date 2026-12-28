@@ -29,6 +29,8 @@ import { CreatePost } from "./CreatePost";
 import { Avatar } from "../ui/Avatar";
 import { toast } from "../ui/toast";
 import { ReportDialog } from "../report/ReportDialog";
+import { RichText } from "../text/RichText";
+import { ShareDialog } from "./ShareDialog";
 
 const REACTIONS = [
   {
@@ -141,6 +143,32 @@ type Props = {
   defaultShowComments?: boolean;
 };
 
+/** Bài gốc hiển thị lồng bên trong bài chia sẻ */
+function SharedPostEmbed({ post }: { post: PostResponse }) {
+  const name = post.author.fullName || post.author.username;
+  return (
+    <div className="mx-4 mb-3 overflow-hidden rounded-lg border border-gray-200">
+      <MediaGrid media={post.mediaList ?? []} postId={post.postId} />
+      <div className="p-3">
+        <div className="flex items-center gap-2">
+          <Link to={`/profile/${post.author.userId}`}>
+            <Avatar path={post.author.avatarUrl} name={name} size={32} />
+          </Link>
+          <div className="min-w-0">
+            <Link to={`/profile/${post.author.userId}`} className="block truncate text-sm font-bold text-gray-900 hover:underline">{name}</Link>
+            <Link to={`/posts/${post.postId}`} className="text-xs text-gray-500 hover:underline">{formatRelativeTime(post.createdAt)}</Link>
+          </div>
+        </div>
+        {post.content && (
+          <p className="mt-2 line-clamp-6 whitespace-pre-line break-words text-sm text-gray-800">
+            <RichText text={post.content} />
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function PostCard({ post, defaultShowComments = false }: Props) {
   const { data: me } = auth.useMe();
   const react = postHooks.useReactToPost();
@@ -152,6 +180,7 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
   const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const pickerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -298,7 +327,7 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
       {/* CONTENT */}
       {post.content && (
         <div className="px-4 pb-3 text-sm text-gray-800 whitespace-pre-line break-words">
-          {longText ? `${post.content.slice(0, 400)}… ` : post.content}
+          <RichText text={longText ? `${post.content.slice(0, 400)}… ` : post.content} />
           {longText && (
             <button
               onClick={() => setExpanded(true)}
@@ -313,8 +342,17 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
       {/* MEDIA */}
       <MediaGrid media={post.mediaList ?? []} postId={post.postId} />
 
+      {/* BÀI ĐƯỢC CHIA SẺ */}
+      {post.sharedPost && <SharedPostEmbed post={post.sharedPost} />}
+      {!post.sharedPost && post.sharedPostUnavailable && (
+        <div className="mx-4 mb-3 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-600">
+          <p className="font-semibold text-gray-800">Nội dung này hiện không hiển thị</p>
+          <p>Bài viết gốc đã bị xoá hoặc người đăng đã đổi quyền xem.</p>
+        </div>
+      )}
+
       {/* STATS */}
-      {(post.totalReactions > 0 || post.commentCount > 0) && (
+      {(post.totalReactions > 0 || post.commentCount > 0 || post.shareCount > 0) && (
         <div className="px-4 py-2 flex items-center justify-between text-xs text-gray-500">
           <div className="flex items-center gap-1">
             {(top.length ? top : active ? [active] : []).map((r) => (
@@ -322,14 +360,17 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
             ))}
             {post.totalReactions > 0 && <span>{post.totalReactions}</span>}
           </div>
-          {post.commentCount > 0 && (
-            <button
-              onClick={() => setShowComments(true)}
-              className="hover:underline"
-            >
-              {post.commentCount} bình luận
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            {post.commentCount > 0 && (
+              <button
+                onClick={() => setShowComments(true)}
+                className="hover:underline"
+              >
+                {post.commentCount} bình luận
+              </button>
+            )}
+            {post.shareCount > 0 && <span>{post.shareCount} lượt chia sẻ</span>}
+          </div>
         </div>
       )}
 
@@ -382,12 +423,14 @@ export function PostCard({ post, defaultShowComments = false }: Props) {
 
         <button
           type="button"
-          onClick={copyLink}
+          onClick={() => setSharing(true)}
           className="flex items-center justify-center gap-2 py-2 rounded-lg hover:bg-gray-100"
         >
           <Share2 className="w-4 h-4" /> Chia sẻ
         </button>
       </div>
+
+      {sharing && <ShareDialog post={post} onClose={() => setSharing(false)} />}
 
       {/* COMMENTS */}
       {showComments && (
