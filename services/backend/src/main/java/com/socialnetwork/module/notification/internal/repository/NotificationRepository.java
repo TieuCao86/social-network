@@ -32,6 +32,20 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     Optional<Notification> findFirstByRecipientIdAndTypeAndReferenceIdAndReadFalseOrderByCreatedAtDesc(
             UUID recipientId, NotificationType type, UUID referenceId);
 
+    /**
+     * Xoá cả nhóm chưa đọc bằng 1 câu DELETE (không qua entity): nhiều event cùng lúc gom vào
+     * một nhóm thì không ném StaleObjectStateException, và dòng trùng (nếu có) cũng được xoá luôn.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            DELETE FROM Notification n
+             WHERE n.recipientId = :recipientId AND n.type = :type
+               AND n.referenceId = :referenceId AND n.read = false
+            """)
+    int deleteUnreadGroup(@Param("recipientId") UUID recipientId,
+                          @Param("type") NotificationType type,
+                          @Param("referenceId") UUID referenceId);
+
     long countByRecipientIdAndReadFalse(UUID recipientId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)

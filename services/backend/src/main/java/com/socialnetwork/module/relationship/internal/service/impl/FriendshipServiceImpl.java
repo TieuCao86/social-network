@@ -1,5 +1,6 @@
 package com.socialnetwork.module.relationship.internal.service.impl;
 
+import com.socialnetwork.module.relationship.internal.cache.GraphCache;
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.module.relationship.api.FriendshipStatus;
@@ -37,6 +38,7 @@ public class FriendshipServiceImpl implements FriendshipService {
     private final ApplicationEventPublisher eventPublisher;
     private final BlockGuard blockGuard;
     private final UserCardAssembler cards;
+    private final GraphCache graphCache;
 
     // ============================================================
     // FRIEND REQUEST
@@ -85,6 +87,7 @@ public class FriendshipServiceImpl implements FriendshipService {
         friendship.setStatus(FriendshipStatus.ACCEPTED);
 
         FriendshipResponse response = friendshipMapper.toResponse(friendshipRepository.save(friendship));
+        graphCache.evict(currentUserId, requesterId);
 
         eventPublisher.publishEvent(new FriendRequestAccepted(requesterId, currentUserId, Instant.now()));
         return response;
@@ -120,6 +123,7 @@ public class FriendshipServiceImpl implements FriendshipService {
             throw new BusinessException(ErrorCode.NOT_FRIENDS);
         }
         friendshipRepository.delete(friendship);
+        graphCache.evict(currentUserId, friendId);
     }
 
     /** Lời mời đang chờ giữa me và other, phải do expectedRequester gửi. */

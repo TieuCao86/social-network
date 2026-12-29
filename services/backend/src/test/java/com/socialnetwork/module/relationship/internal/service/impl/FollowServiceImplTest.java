@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import com.socialnetwork.module.relationship.internal.cache.GraphCache;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -41,6 +42,7 @@ class FollowServiceImplTest {
     @Mock private ApplicationEventPublisher eventPublisher;
     @Mock private BlockGuard blockGuard;
     @Mock private UserCardAssembler cards;
+    @Mock private GraphCache graphCache;
 
     @InjectMocks private FollowServiceImpl followService;
 

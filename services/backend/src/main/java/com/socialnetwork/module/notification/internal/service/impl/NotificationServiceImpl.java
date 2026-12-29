@@ -78,7 +78,7 @@ public class NotificationServiceImpl implements NotificationService {
             if (group.isPresent()) {
                 Notification old = group.get();
                 actorCount = old.getActorId().equals(actorId) ? old.getActorCount() : old.getActorCount() + 1;
-                notificationRepository.delete(old);
+                notificationRepository.deleteUnreadGroup(recipientId, type, referenceId);
             }
         }
 

@@ -1,5 +1,6 @@
 package com.socialnetwork.module.relationship.internal.cleanup;
 
+import com.socialnetwork.module.relationship.internal.cache.GraphCache;
 import com.socialnetwork.module.relationship.internal.repository.BlockRepository;
 import com.socialnetwork.module.relationship.internal.repository.FollowRepository;
 import com.socialnetwork.module.relationship.internal.repository.FriendshipRepository;
@@ -19,6 +20,7 @@ public class RelationshipUserDataCleaner {
     private final FriendshipRepository friendshipRepository;
     private final FollowRepository followRepository;
     private final BlockRepository blockRepository;
+    private final GraphCache graphCache;
 
     @Transactional // tham gia transaction mới mà @ApplicationModuleListener đã mở
     public void purge(UUID userId) {
@@ -26,6 +28,7 @@ public class RelationshipUserDataCleaner {
         int follows = followRepository.deleteAllInvolving(userId);
 
         blockRepository.deleteAllByUser(userId);
+        graphCache.clear();
 
         log.info("[relationship] Đã xoá {} friendship, {} follow của user {}",
                 friendships, follows, userId);

@@ -1,5 +1,6 @@
 package com.socialnetwork.module.relationship.internal.service.impl;
 
+import com.socialnetwork.module.relationship.internal.cache.GraphCache;
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.module.relationship.api.event.UserFollowed;
@@ -35,6 +36,7 @@ public class FollowServiceImpl implements FollowService {
     private final ApplicationEventPublisher eventPublisher;
     private final BlockGuard blockGuard;
     private final UserCardAssembler cards;
+    private final GraphCache graphCache;
 
     // ============================================================
     // FOLLOW / UNFOLLOW
@@ -56,6 +58,7 @@ public class FollowServiceImpl implements FollowService {
                 .build();
 
         FollowResponse response = followMapper.toResponse(followRepository.save(follow));
+        graphCache.evict(currentUserId, targetUserId);
 
         eventPublisher.publishEvent(new UserFollowed(currentUserId, targetUserId, Instant.now()));
         return response;
@@ -70,6 +73,7 @@ public class FollowServiceImpl implements FollowService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOLLOWING));
 
         followRepository.delete(follow);
+        graphCache.evict(currentUserId, targetUserId);
     }
 
     @Override

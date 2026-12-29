@@ -226,10 +226,21 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional(readOnly = true)
     public void typing(UUID me, UUID conversationId, boolean typing) {
-        conversationRepository.findById(conversationId)
-                .filter(c -> c.hasMember(me))
-                .ifPresent(c -> dispatcher.send(c.otherOf(me), ChatSocketMessage.typing(c.getId(), me, typing)));
+        // "Đang nhập..." gửi rất dày: nhớ thành viên của cuộc trò chuyện (không bao giờ đổi) để khỏi hỏi DB mỗi lần
+        UUID[] members = MEMBERS.get(conversationId, id -> conversationRepository.findById(id)
+                .map(c -> new UUID[]{c.getUserA(), c.getUserB()})
+                .orElse(null));
+        if (members == null) {
+            return;
+        }
+        UUID other = me.equals(members[0]) ? members[1] : me.equals(members[1]) ? members[0] : null;
+        if (other != null) {
+            dispatcher.send(other, ChatSocketMessage.typing(conversationId, me, typing));
+        }
     }
+
+    private static final com.socialnetwork.common.cache.TtlCache<UUID, UUID[]> MEMBERS =
+            new com.socialnetwork.common.cache.TtlCache<>(java.time.Duration.ofMinutes(10), 50_000);
 
     // ------------------------------------------------------------------ helpers
 

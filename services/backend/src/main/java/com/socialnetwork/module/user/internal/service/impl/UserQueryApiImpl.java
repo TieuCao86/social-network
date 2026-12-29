@@ -8,6 +8,7 @@ import com.socialnetwork.module.user.internal.entity.User;
 import com.socialnetwork.module.user.internal.entity.UserProfile;
 import com.socialnetwork.module.user.internal.repository.UserProfileRepository;
 import com.socialnetwork.module.user.internal.repository.UserRepository;
+import com.socialnetwork.module.user.internal.cache.UserSummaryCache;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +29,7 @@ public class UserQueryApiImpl implements UserQueryApi {
 
     private final UserRepository userRepository;
     private final UserProfileRepository userProfileRepository;
+    private final UserSummaryCache summaryCache;
 
     @Override
     public Optional<UserCredentials> findCredentialsByLogin(String emailOrPhone) {
@@ -60,7 +62,20 @@ public class UserQueryApiImpl implements UserQueryApi {
         }
 
         List<UUID> ids = userIds.stream().distinct().toList();
+        Map<UUID, UserSummary> found = summaryCache.summaries.getAll(ids, this::loadSummaries);
 
+        // Giữ thứ tự như danh sách truyền vào; user không tồn tại thì không có trong kết quả
+        Map<UUID, UserSummary> result = new LinkedHashMap<>();
+        for (UUID id : ids) {
+            UserSummary s = found.get(id);
+            if (s != null) {
+                result.put(id, s);
+            }
+        }
+        return result;
+    }
+
+    private Map<UUID, UserSummary> loadSummaries(List<UUID> ids) {
         Map<UUID, UserProfile> profiles = userProfileRepository.findAllById(ids)
                 .stream()
                 .collect(Collectors.toMap(UserProfile::getUserId, Function.identity()));

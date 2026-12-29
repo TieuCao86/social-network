@@ -9,6 +9,8 @@ import com.socialnetwork.module.user.internal.entity.User;
 import com.socialnetwork.module.user.internal.entity.UserSetting;
 import com.socialnetwork.module.user.internal.repository.UserRepository;
 import com.socialnetwork.module.user.internal.repository.UserSettingRepository;
+import com.socialnetwork.module.user.internal.cache.UserSummaryCache;
+import com.socialnetwork.module.user.internal.cache.UserSummaryCache.SettingsSnapshot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +36,7 @@ public class UserAccountStateApiImpl implements UserAccountStateApi {
 
     private final UserRepository userRepository;
     private final UserSettingRepository settingRepository;
+    private final UserSummaryCache cache;
 
     /** userId → true (đã xác minh / không cần) hoặc thời điểm hết hạn của kết quả "đang chờ" */
     private final Set<UUID> verified = ConcurrentHashMap.newKeySet();
@@ -105,28 +108,32 @@ public class UserAccountStateApiImpl implements UserAccountStateApi {
     @Override
     @Transactional(readOnly = true)
     public UserPrivacy findPrivacy(UUID userId) {
-        return settingRepository.findById(userId)
-                .map(s -> new UserPrivacy(s.getMessagePrivacy(), s.isSearchable(), s.isAllowTagging()))
-                .orElse(UserPrivacy.DEFAULT);
+        return snapshot(userId).privacy();
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean mutesNotification(UUID userId, NotificationCategory category) {
-        Optional<UserSetting> s = settingRepository.findById(userId);
-        if (s.isEmpty() || category == null) {
-            return false;
-        }
-        UserSetting x = s.get();
-        boolean on = switch (category) {
-            case REACTIONS -> x.isNotifyReactions();
-            case COMMENTS -> x.isNotifyComments();
-            case FRIEND_REQUESTS -> x.isNotifyFriendRequests();
-            case FOLLOWERS -> x.isNotifyFollowers();
-            case MENTIONS -> x.isNotifyMentions() && x.isAllowTagging();
-            case SHARES -> x.isNotifyShares();
-        };
-        return !on;
+        return category != null && snapshot(userId).muted().contains(category);
+    }
+
+    private SettingsSnapshot snapshot(UUID userId) {
+        return cache.settings.get(userId, id -> settingRepository.findById(id)
+                .map(UserAccountStateApiImpl::toSnapshot)
+                .orElse(new SettingsSnapshot(UserPrivacy.DEFAULT, java.util.Set.of())));
+    }
+
+    private static SettingsSnapshot toSnapshot(UserSetting x) {
+        java.util.EnumSet<NotificationCategory> muted = java.util.EnumSet.noneOf(NotificationCategory.class);
+        if (!x.isNotifyReactions()) muted.add(NotificationCategory.REACTIONS);
+        if (!x.isNotifyComments()) muted.add(NotificationCategory.COMMENTS);
+        if (!x.isNotifyFriendRequests()) muted.add(NotificationCategory.FRIEND_REQUESTS);
+        if (!x.isNotifyFollowers()) muted.add(NotificationCategory.FOLLOWERS);
+        if (!(x.isNotifyMentions() && x.isAllowTagging())) muted.add(NotificationCategory.MENTIONS);
+        if (!x.isNotifyShares()) muted.add(NotificationCategory.SHARES);
+        return new SettingsSnapshot(
+                new UserPrivacy(x.getMessagePrivacy(), x.isSearchable(), x.isAllowTagging()),
+                java.util.Set.copyOf(muted));
     }
 
     // ------------------------------------------------------------------ username

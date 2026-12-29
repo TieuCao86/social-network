@@ -55,6 +55,11 @@ app:
     enabled: false
   email-verification:
     enforced: false
+  events:
+    cleanup:
+      enabled: false
+  cache:
+    ttl-seconds: 0
 
 logging:
   level:

@@ -20,6 +20,7 @@ import com.socialnetwork.module.user.internal.repository.UserProfileRepository;
 import com.socialnetwork.module.user.internal.repository.UserRepository;
 import com.socialnetwork.module.user.internal.repository.UserSettingRepository;
 import com.socialnetwork.module.user.internal.service.UserService;
+import com.socialnetwork.module.user.internal.cache.UserSummaryCache;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -46,6 +47,7 @@ public class UserServiceImpl implements UserService {
 
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
+    private final UserSummaryCache summaryCache;
 
     @Override
     @Transactional
@@ -215,6 +217,7 @@ public class UserServiceImpl implements UserService {
         }
 
         profile = userProfileRepository.save(profile);
+        summaryCache.evict(userId);
 
         return userMapper.toResponse(user, profile);
     }
@@ -234,6 +237,7 @@ public class UserServiceImpl implements UserService {
         userProfileRepository.findById(userId).ifPresent(userProfileRepository::delete);
         userSettingRepository.findById(userId).ifPresent(userSettingRepository::delete);
         userRepository.delete(user);
+        summaryCache.evict(userId);
 
         eventPublisher.publishEvent(new UserDeleted(userId, Instant.now()));
     }
@@ -304,7 +308,9 @@ public class UserServiceImpl implements UserService {
         if (r.notifyMentions() != null)       s.setNotifyMentions(r.notifyMentions());
         if (r.notifyShares() != null)         s.setNotifyShares(r.notifyShares());
 
-        return toSettingResponse(userSettingRepository.save(s));
+        UserSettingResponse saved = toSettingResponse(userSettingRepository.save(s));
+        summaryCache.evictSettings(userId);
+        return saved;
     }
 
     /** User tạo trước khi có bảng settings sẽ chưa có dòng → tạo mặc định */

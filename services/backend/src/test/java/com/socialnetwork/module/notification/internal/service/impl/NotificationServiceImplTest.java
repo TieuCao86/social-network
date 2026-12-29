@@ -129,7 +129,7 @@ class NotificationServiceImplTest {
 
         service.notify(me, actor, NotificationType.POST_REACTION, postId);
 
-        verify(repo).delete(old);
+        verify(repo).deleteUnreadGroup(me, NotificationType.POST_REACTION, postId);
         verify(repo).save(argThat(n -> n.getActorCount() == 3
                 && n.getActorId().equals(actor)
                 && n.getContent().equals("Bình và 2 người khác đã bày tỏ cảm xúc về bài viết của bạn.")));

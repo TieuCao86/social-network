@@ -1,5 +1,6 @@
 package com.socialnetwork.module.relationship.internal.service.impl;
 
+import com.socialnetwork.module.relationship.internal.cache.GraphCache;
 import com.socialnetwork.common.exception.BusinessException;
 import com.socialnetwork.common.exception.ErrorCode;
 import com.socialnetwork.module.relationship.api.event.UserBlocked;
@@ -37,6 +38,7 @@ public class BlockServiceImpl implements BlockService {
     private final UserQueryApi userQueryApi;
     private final UserCardAssembler cards;
     private final ApplicationEventPublisher eventPublisher;
+    private final GraphCache graphCache;
 
     /** Chặn = xoá bạn bè/lời mời + follow hai chiều, rồi ghi bảng blocks. Gọi lại nhiều lần vẫn an toàn. */
     @Override
@@ -57,6 +59,7 @@ public class BlockServiceImpl implements BlockService {
 
         Instant now = Instant.now();
         blockRepository.save(Block.builder().blockerId(me).blockedId(target).createdAt(now).build());
+        graphCache.evict(me, target);
 
         eventPublisher.publishEvent(new UserBlocked(me, target, now));
     }
@@ -66,6 +69,7 @@ public class BlockServiceImpl implements BlockService {
     @Transactional
     public void unblock(UUID me, UUID target) {
         blockRepository.deletePair(me, target);
+        graphCache.evict(me, target);
     }
 
     @Override

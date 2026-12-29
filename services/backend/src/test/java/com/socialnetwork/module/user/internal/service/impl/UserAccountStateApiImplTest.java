@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
+import com.socialnetwork.module.user.internal.cache.UserSummaryCache;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Duration;
@@ -25,6 +27,7 @@ class UserAccountStateApiImplTest {
 
     @Mock UserRepository userRepository;
     @Mock UserSettingRepository settingRepository;
+    @Spy UserSummaryCache cache = new UserSummaryCache(0);
     @InjectMocks UserAccountStateApiImpl api;
 
     private final UUID id = UUID.randomUUID();

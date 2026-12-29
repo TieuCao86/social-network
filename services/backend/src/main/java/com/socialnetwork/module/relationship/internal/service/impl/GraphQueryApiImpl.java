@@ -4,6 +4,7 @@ import com.socialnetwork.module.relationship.api.FriendshipStatus;
 import com.socialnetwork.module.relationship.api.GraphQueryApi;
 import com.socialnetwork.module.relationship.api.RelationshipStatus;
 import com.socialnetwork.module.relationship.api.SocialStats;
+import com.socialnetwork.module.relationship.internal.cache.GraphCache;
 import com.socialnetwork.module.relationship.internal.entity.Friendship;
 import com.socialnetwork.module.relationship.internal.repository.BlockRepository;
 import com.socialnetwork.module.relationship.internal.repository.FollowRepository;
@@ -25,6 +26,7 @@ public class GraphQueryApiImpl implements GraphQueryApi {
     private final BlockRepository blockRepository;
 
     private final RelationshipService relationshipService;
+    private final GraphCache cache;
 
     @Override
     public Optional<FriendshipStatus> findFriendshipStatus(UUID userA, UUID userB) {
@@ -40,15 +42,14 @@ public class GraphQueryApiImpl implements GraphQueryApi {
 
     @Override
     public Set<UUID> findBlockedUserIds(UUID userId) {
-        return new HashSet<>(blockRepository.findBlockedEitherWay(userId));
+        return new HashSet<>(cache.blocked.get(userId,
+                id -> Set.copyOf(blockRepository.findBlockedEitherWay(id))));
     }
 
     @Override
     public List<UUID> findFriendIds(UUID userId) {
-        return friendshipRepository.findFriendIdsByUserIdAndStatus(
-                userId,
-                FriendshipStatus.ACCEPTED
-        );
+        return cache.friends.get(userId, id -> List.copyOf(
+                friendshipRepository.findFriendIdsByUserIdAndStatus(id, FriendshipStatus.ACCEPTED)));
     }
 
     @Override
@@ -67,7 +68,7 @@ public class GraphQueryApiImpl implements GraphQueryApi {
 
     @Override
     public List<UUID> findFollowingIds(UUID userId) {
-        return followRepository.findFollowingIds(userId);
+        return cache.following.get(userId, id -> List.copyOf(followRepository.findFollowingIds(id)));
     }
 
 }
